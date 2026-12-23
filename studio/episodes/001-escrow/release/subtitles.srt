@@ -1,0 +1,728 @@
+1
+00:00:00,500 --> 00:00:02,895
+This homeowner has a fixed-rate mortgage.
+
+2
+00:00:03,275 --> 00:00:04,640
+The rate hasn't moved.
+
+3
+00:00:04,840 --> 00:00:06,308
+The loan hasn't changed.
+
+4
+00:00:06,508 --> 00:00:08,238
+They've never missed a payment.
+
+5
+00:00:08,618 --> 00:00:13,491
+And the company that runs their loan just sent a letter, asking
+
+6
+00:00:13,491 --> 00:00:14,574
+for $233 more.
+
+7
+00:00:14,854 --> 00:00:15,740
+Every month.
+
+8
+00:00:16,040 --> 00:00:17,453
+Here's the strange part.
+
+9
+00:00:17,653 --> 00:00:21,987
+The bills behind that letter only went up by $100 a month.
+
+10
+00:00:22,367 --> 00:00:25,990
+So where did the other $133 come from?
+
+11
+00:00:27,120 --> 00:00:28,330
+It isn't a mistake.
+
+12
+00:00:28,530 --> 00:00:31,462
+And in this example, it isn't a hidden fee, either.
+
+13
+00:00:31,842 --> 00:00:32,910
+It's a formula.
+
+14
+00:00:33,110 --> 00:00:37,703
+It sits in federal regulations, and it runs on your account once a year.
+
+15
+00:00:38,083 --> 00:00:41,377
+So let's open it up, and run it, one month at a time.
+
+16
+00:00:42,507 --> 00:00:44,339
+Start with what you actually pay.
+
+17
+00:00:44,619 --> 00:00:47,847
+We'll use a made-up house, with realistic numbers.
+
+18
+00:00:48,227 --> 00:00:54,282
+A $320,000 loan, at 6.5 percent, for thirty years.
+
+19
+00:00:54,662 --> 00:00:59,524
+That comes to $2,023 a month, in principal and interest.
+
+20
+00:00:59,904 --> 00:01:01,416
+This part really is fixed.
+
+21
+00:01:01,696 --> 00:01:04,350
+It's the same in year one, and in year thirty.
+
+22
+00:01:04,730 --> 00:01:09,967
+But the payment leaving the checking account is $2,473.
+
+23
+00:01:10,347 --> 00:01:14,225
+The other $450 was never part of the loan.
+
+24
+00:01:14,605 --> 00:01:17,336
+It goes into a separate account, called escrow.
+
+25
+00:01:17,616 --> 00:01:19,431
+And from there it pays two things.
+
+26
+00:01:19,711 --> 00:01:22,623
+Your property tax, and your homeowners insurance.
+
+27
+00:01:23,003 --> 00:01:26,544
+So the word fixed, in fixed-rate mortgage, covers the loan.
+
+28
+00:01:26,824 --> 00:01:28,362
+It doesn't cover the payment.
+
+29
+00:01:29,492 --> 00:01:33,841
+Now, the obvious explanation is that insurance and taxes went up.
+
+30
+00:01:34,121 --> 00:01:34,984
+And they did.
+
+31
+00:01:35,284 --> 00:01:40,309
+In a Pew survey this year, 71 percent of homeowners said their insurance
+
+32
+00:01:40,309 --> 00:01:43,240
+costs had gone up over the last few years.
+
+33
+00:01:43,520 --> 00:01:45,893
+42 percent said they'd gone up a lot.
+
+34
+00:01:46,273 --> 00:01:51,652
+The property data firm Cotality says escrow costs are up roughly 45
+
+35
+00:01:51,652 --> 00:01:53,177
+percent since 2019.
+
+36
+00:01:53,557 --> 00:01:59,397
+It also projected that about 65 percent of escrow accounts would come up
+
+37
+00:01:59,397 --> 00:02:00,533
+short in 2026.
+
+38
+00:02:00,913 --> 00:02:04,667
+But higher bills only explain the first $100.
+
+39
+00:02:04,947 --> 00:02:08,212
+To find the rest, we have to watch the account itself.
+
+40
+00:02:09,342 --> 00:02:10,910
+Think of escrow as a tank.
+
+41
+00:02:11,290 --> 00:02:14,162
+Every month, $450 flows in.
+
+42
+00:02:14,542 --> 00:02:19,268
+In month four, the insurance company takes out $1,800.
+
+43
+00:02:19,548 --> 00:02:23,835
+In month ten, the county takes out $3,600.
+
+44
+00:02:24,215 --> 00:02:25,018
+Add it up.
+
+45
+00:02:25,218 --> 00:02:27,448
+$5,400 in.
+
+46
+00:02:27,648 --> 00:02:30,027
+$5,400 out.
+
+47
+00:02:30,227 --> 00:02:33,955
+On paper, the tank ends the year exactly where it started.
+
+48
+00:02:34,335 --> 00:02:37,813
+And there's a line near the bottom that it isn't supposed to cross.
+
+49
+00:02:38,193 --> 00:02:39,410
+That's called the cushion.
+
+50
+00:02:39,690 --> 00:02:44,395
+Federal rules let the servicer, the company that collects your payments,
+
+51
+00:02:44,395 --> 00:02:48,186
+hold up to one sixth of a year's bills as a safety margin.
+
+52
+00:02:48,566 --> 00:02:54,026
+On $5,400 of bills, one sixth is $900.
+
+53
+00:02:54,306 --> 00:02:55,511
+Remember that number.
+
+54
+00:02:56,561 --> 00:02:58,159
+Now run the same year again.
+
+55
+00:02:58,439 --> 00:03:00,224
+This time, with the real bills.
+
+56
+00:03:00,604 --> 00:03:02,522
+The insurance renewal arrives.
+
+57
+00:03:02,802 --> 00:03:05,227
+It isn't $1,800.
+
+58
+00:03:05,427 --> 00:03:07,624
+It's $2,400.
+
+59
+00:03:07,924 --> 00:03:10,205
+Then the county sends the new tax bill.
+
+60
+00:03:10,485 --> 00:03:12,925
+It isn't $3,600.
+
+61
+00:03:13,125 --> 00:03:15,296
+It's $4,200.
+
+62
+00:03:15,596 --> 00:03:18,066
+Nobody asked for more money along the way.
+
+63
+00:03:18,346 --> 00:03:23,696
+The payment stayed at $450, because that's what last year's math said.
+
+64
+00:03:24,077 --> 00:03:27,223
+But in month ten, the tank doesn't just cross the line.
+
+65
+00:03:27,503 --> 00:03:29,138
+It goes straight through the floor.
+
+66
+00:03:29,418 --> 00:03:31,523
+It's $300 below zero.
+
+67
+00:03:31,823 --> 00:03:33,380
+The tax still gets paid.
+
+68
+00:03:33,580 --> 00:03:37,930
+As long as the homeowner is current on the loan, the servicer generally
+
+69
+00:03:37,930 --> 00:03:40,564
+has to cover the gap, and collect it later.
+
+70
+00:03:40,944 --> 00:03:42,194
+Later, is the letter.
+
+71
+00:03:43,244 --> 00:03:45,749
+You might wonder why the lender would bother.
+
+72
+00:03:46,129 --> 00:03:50,948
+Because in most places, unpaid property tax becomes a lien on the house.
+
+73
+00:03:51,228 --> 00:03:54,684
+And that lien usually gets paid before the mortgage does.
+
+74
+00:03:55,064 --> 00:03:57,105
+So escrow is convenient for you.
+
+75
+00:03:57,385 --> 00:04:00,278
+But it's also there to protect the lender's collateral.
+
+76
+00:04:01,408 --> 00:04:05,453
+Once a year, the servicer runs what's called an escrow analysis.
+
+77
+00:04:05,733 --> 00:04:09,171
+And that's when three separate things land on you, all at once.
+
+78
+00:04:09,551 --> 00:04:10,382
+Layer one.
+
+79
+00:04:10,582 --> 00:04:11,623
+The new price.
+
+80
+00:04:11,923 --> 00:04:18,482
+The bills now cost $6,600 a year, instead of $5,400.
+
+81
+00:04:18,762 --> 00:04:21,255
+That's another $100 a month.
+
+82
+00:04:21,535 --> 00:04:23,529
+It's the part everybody expects.
+
+83
+00:04:23,909 --> 00:04:24,834
+Layer two.
+
+84
+00:04:25,034 --> 00:04:26,379
+The old price, again.
+
+85
+00:04:26,679 --> 00:04:31,796
+Last year's bills came in $1,200 higher than what you paid in.
+
+86
+00:04:32,076 --> 00:04:33,542
+That has to be paid back.
+
+87
+00:04:33,822 --> 00:04:37,353
+Spread over twelve months, it's another $100.
+
+88
+00:04:37,733 --> 00:04:39,677
+So one increase shows up twice.
+
+89
+00:04:39,957 --> 00:04:42,891
+Once for the year that's coming, and once for the year
+
+90
+00:04:42,891 --> 00:04:44,087
+that already happened.
+
+91
+00:04:44,467 --> 00:04:47,726
+Layer three is the one almost nobody notices.
+
+92
+00:04:48,006 --> 00:04:49,941
+The tank itself has to get fuller.
+
+93
+00:04:50,321 --> 00:04:52,344
+Bigger bills mean a bigger cushion.
+
+94
+00:04:52,624 --> 00:04:56,611
+Up from $900, to $1,100.
+
+95
+00:04:56,811 --> 00:05:00,427
+And the account has to start the year higher, to be ready for them.
+
+96
+00:05:00,807 --> 00:05:03,710
+In our example, that's $400 more.
+
+97
+00:05:03,990 --> 00:05:05,801
+Or $33 a month.
+
+98
+00:05:06,101 --> 00:05:07,502
+$100.
+
+99
+00:05:07,702 --> 00:05:09,281
+Plus $100.
+
+100
+00:05:09,481 --> 00:05:11,005
+Plus $33.
+
+101
+00:05:11,205 --> 00:05:13,359
+That's the $233.
+
+102
+00:05:13,659 --> 00:05:20,430
+Bills that rose by $1,200 will take an extra $2,800 out of this household,
+
+103
+00:05:20,430 --> 00:05:22,992
+over the next twelve months.
+
+104
+00:05:24,122 --> 00:05:27,650
+And once you see the layers, you read the headlines differently.
+
+105
+00:05:28,030 --> 00:05:34,848
+Cotality's projection for 2026, as reported this July, was an average
+
+106
+00:05:34,848 --> 00:05:36,725
+shortage of $2,100.
+
+107
+00:05:37,005 --> 00:05:40,877
+And payments rising by $175 a month.
+
+108
+00:05:41,257 --> 00:05:44,552
+Now divide $2,100 by twelve.
+
+109
+00:05:44,832 --> 00:05:47,837
+It's exactly $175.
+
+110
+00:05:48,137 --> 00:05:51,105
+The report doesn't spell out how that number was built.
+
+111
+00:05:51,385 --> 00:05:54,873
+But if it's only the shortage, spread over a year, then it's
+
+112
+00:05:54,873 --> 00:05:55,919
+only the catch-up.
+
+113
+00:05:56,199 --> 00:05:59,228
+Any higher bills going forward would come on top.
+
+114
+00:06:00,358 --> 00:06:01,733
+So what happens next?
+
+115
+00:06:01,933 --> 00:06:03,998
+Let's run the same house three ways.
+
+116
+00:06:04,378 --> 00:06:06,824
+In version one, the bills stop rising.
+
+117
+00:06:07,104 --> 00:06:12,178
+After twelve months, the catch-up is finished, and the payment
+
+118
+00:06:12,178 --> 00:06:13,324
+drops by $133.
+
+119
+00:06:13,604 --> 00:06:15,514
+It doesn't go back to where it began.
+
+120
+00:06:15,794 --> 00:06:17,052
+But it does come down.
+
+121
+00:06:17,352 --> 00:06:22,010
+In version two, the bills jump by another $1,200.
+
+122
+00:06:22,290 --> 00:06:23,981
+Now the catch-up never ends.
+
+123
+00:06:24,261 --> 00:06:26,601
+One finishes, and the next one starts.
+
+124
+00:06:26,981 --> 00:06:31,933
+In version three, the homeowner pays the whole $1,600 shortage
+
+125
+00:06:31,933 --> 00:06:33,131
+with one check.
+
+126
+00:06:33,411 --> 00:06:38,711
+And the payment goes up by $100, instead of $233.
+
+127
+00:06:39,091 --> 00:06:40,279
+That looks like a win.
+
+128
+00:06:40,479 --> 00:06:41,655
+But add up the year.
+
+129
+00:06:41,855 --> 00:06:44,406
+It's the same $2,800.
+
+130
+00:06:44,606 --> 00:06:47,675
+The only thing that changed is when it gets paid.
+
+131
+00:06:48,055 --> 00:06:49,839
+It can also run in reverse.
+
+132
+00:06:50,118 --> 00:06:55,082
+If the analysis finds a surplus of $50 or more, and you're current, the
+
+133
+00:06:55,082 --> 00:06:58,648
+rules say it has to be refunded within thirty days.
+
+134
+00:06:59,778 --> 00:07:02,363
+There's one group that can get hit much harder.
+
+135
+00:07:02,643 --> 00:07:04,582
+People who buy a brand-new house.
+
+136
+00:07:04,962 --> 00:07:08,370
+Early property tax bills can be based on the land alone.
+
+137
+00:07:08,650 --> 00:07:11,868
+Because when the county last looked, the house wasn't there.
+
+138
+00:07:12,248 --> 00:07:16,067
+Say the tax on the empty lot is $900 a year.
+
+139
+00:07:16,347 --> 00:07:20,468
+And the tax on the finished home is $4,800.
+
+140
+00:07:20,848 --> 00:07:24,772
+If escrow was set up for the first number, the county eventually
+
+141
+00:07:24,772 --> 00:07:26,059
+bills for the second.
+
+142
+00:07:26,439 --> 00:07:30,633
+That's $325 more a month, on layer one alone.
+
+143
+00:07:30,913 --> 00:07:32,233
+Before any catch-up.
+
+144
+00:07:33,283 --> 00:07:35,680
+Now zoom out, to the full thirty years.
+
+145
+00:07:36,060 --> 00:07:38,045
+The loan payment is a flat line.
+
+146
+00:07:38,325 --> 00:07:39,519
+It never moves.
+
+147
+00:07:39,819 --> 00:07:43,631
+But suppose taxes and insurance grow by 6 percent a year.
+
+148
+00:07:43,911 --> 00:07:46,014
+That's an assumption, not a forecast.
+
+149
+00:07:46,394 --> 00:07:50,241
+In year 27, escrow becomes bigger than the loan payment.
+
+150
+00:07:50,621 --> 00:07:52,382
+The house is almost paid off.
+
+151
+00:07:52,662 --> 00:07:56,081
+And the monthly payment is close to the highest it's ever been.
+
+152
+00:07:56,461 --> 00:07:57,789
+Then the loan ends.
+
+153
+00:07:57,989 --> 00:07:59,190
+And this part doesn't.
+
+154
+00:08:00,240 --> 00:08:03,897
+So if this letter shows up, here are four things worth looking at.
+
+155
+00:08:04,277 --> 00:08:04,826
+One.
+
+156
+00:08:05,026 --> 00:08:07,308
+Find the annual escrow account statement.
+
+157
+00:08:07,587 --> 00:08:11,800
+It shows what they expected to pay, next to what they actually paid.
+
+158
+00:08:12,080 --> 00:08:14,024
+The line that jumped is your answer.
+
+159
+00:08:14,404 --> 00:08:14,954
+Two.
+
+160
+00:08:15,154 --> 00:08:17,195
+Check that line against the real bill.
+
+161
+00:08:17,475 --> 00:08:21,979
+If the tax figure doesn't match the county's, or an exemption is missing,
+
+162
+00:08:21,979 --> 00:08:24,015
+that's something you can dispute.
+
+163
+00:08:24,395 --> 00:08:25,013
+Three.
+
+164
+00:08:25,213 --> 00:08:26,936
+Look at the shortage on its own.
+
+165
+00:08:27,216 --> 00:08:31,137
+If it's at least one month of escrow, and they choose to collect it,
+
+166
+00:08:31,137 --> 00:08:34,309
+federal rules give you at least twelve months to repay.
+
+167
+00:08:34,689 --> 00:08:35,492
+And four.
+
+168
+00:08:35,692 --> 00:08:37,188
+Layer one is the source.
+
+169
+00:08:37,388 --> 00:08:42,256
+A cheaper policy, or a successful tax appeal, lowers the bills themselves.
+
+170
+00:08:42,536 --> 00:08:46,079
+Layers two and three only exist because the bills moved.
+
+171
+00:08:47,209 --> 00:08:49,128
+So the bank didn't break its promise.
+
+172
+00:08:49,408 --> 00:08:50,620
+The rate is fixed.
+
+173
+00:08:50,820 --> 00:08:52,297
+The payment never was.
+
+174
+00:08:52,597 --> 00:08:54,588
+And that letter isn't one increase.
+
+175
+00:08:54,868 --> 00:08:55,700
+It's three.
+
+176
+00:08:55,900 --> 00:08:56,941
+The new price.
+
+177
+00:08:57,141 --> 00:08:58,486
+The old price, again.
+
+178
+00:08:58,686 --> 00:08:59,821
+And a fuller tank.
+
+179
+00:09:00,121 --> 00:09:02,449
+Next time, we'll open up another number.
+
+180
+00:09:02,729 --> 00:09:07,079
+The one an insurance company writes down, when it decides what your
+
+181
+00:09:07,079 --> 00:09:08,507
+totaled car was worth.
+
+182
+00:09:08,887 --> 00:09:12,641
+The sources, and the full calculation, are in the description.
+

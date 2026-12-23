@@ -1,0 +1,93 @@
+# hook
+a1 | This homeowner has a fixed-rate mortgage.
+a2 | The rate hasn't moved. The loan hasn't changed. They've never missed a payment.
+a3 | And the company that runs their loan just sent a letter, asking for $233 more. Every month.
+a4 | Here's the strange part. The bills behind that letter only went up by $100 a month.
+a5 | So where did the other $133 come from?
+# promise
+b1 | It isn't a mistake. And in this example, it isn't a hidden fee, either.
+b2 | It's a formula. It sits in federal regulations, and it runs on your account once a year.
+b3 | So let's open it up, and run it, one month at a time.
+# split
+c1 | Start with what you actually pay. We'll use a made-up house, with realistic numbers.
+c2 | A $320,000 loan, at 6.5 percent, for thirty years.
+c3 | That comes to $2,023 a month, in principal and interest.
+c4 | This part really is fixed. It's the same in year one, and in year thirty.
+c5 | But the payment leaving the checking account is $2,473.
+c6 | The other $450 was never part of the loan.
+c7 | It goes into a separate account, called escrow. And from there it pays two things. Your property tax, and your homeowners insurance.
+c8 | So the word fixed, in fixed-rate mortgage, covers the loan. It doesn't cover the payment.
+# obvious
+d1 | Now, the obvious explanation is that insurance and taxes went up. And they did.
+d2 | In a Pew survey this year, 71 percent of homeowners said their insurance costs had gone up over the last few years. 42 percent said they'd gone up a lot.
+d3 | The property data firm Cotality says escrow costs are up roughly 45 percent since 2019.
+d4 | It also projected that about 65 percent of escrow accounts would come up short in 2026.
+d5 | But higher bills only explain the first $100. To find the rest, we have to watch the account itself.
+# plan
+e1 | Think of escrow as a tank.
+e2 | Every month, $450 flows in.
+e3 | In month four, the insurance company takes out $1,800. In month ten, the county takes out $3,600.
+e4 | Add it up. $5,400 in. $5,400 out. On paper, the tank ends the year exactly where it started.
+e5 | And there's a line near the bottom that it isn't supposed to cross.
+e6 | That's called the cushion. Federal rules let the servicer, the company that collects your payments, hold up to one sixth of a year's bills as a safety margin.
+e7 | On $5,400 of bills, one sixth is $900. Remember that number.
+# real
+f1 | Now run the same year again. This time, with the real bills.
+f2 | The insurance renewal arrives. It isn't $1,800. It's $2,400.
+f3 | Then the county sends the new tax bill. It isn't $3,600. It's $4,200.
+f4 | Nobody asked for more money along the way. The payment stayed at $450, because that's what last year's math said.
+f5 | But in month ten, the tank doesn't just cross the line. It goes straight through the floor. It's $300 below zero.
+f6 | The tax still gets paid. As long as the homeowner is current on the loan, the servicer generally has to cover the gap, and collect it later.
+f7 | Later, is the letter.
+# why
+g1 | You might wonder why the lender would bother.
+g2 | Because in most places, unpaid property tax becomes a lien on the house. And that lien usually gets paid before the mortgage does.
+g3 | So escrow is convenient for you. But it's also there to protect the lender's collateral.
+# layers
+h1 | Once a year, the servicer runs what's called an escrow analysis. And that's when three separate things land on you, all at once.
+h2 | Layer one. The new price.
+h3 | The bills now cost $6,600 a year, instead of $5,400. That's another $100 a month. It's the part everybody expects.
+h4 | Layer two. The old price, again.
+h5 | Last year's bills came in $1,200 higher than what you paid in. That has to be paid back. Spread over twelve months, it's another $100.
+h6 | So one increase shows up twice. Once for the year that's coming, and once for the year that already happened.
+h7 | Layer three is the one almost nobody notices. The tank itself has to get fuller.
+h8 | Bigger bills mean a bigger cushion. Up from $900, to $1,100. And the account has to start the year higher, to be ready for them.
+h9 | In our example, that's $400 more. Or $33 a month.
+h10 | $100. Plus $100. Plus $33. That's the $233.
+h11 | Bills that rose by $1,200 will take an extra $2,800 out of this household, over the next twelve months.
+# headline
+i1 | And once you see the layers, you read the headlines differently.
+i2 | Cotality's projection for 2026, as reported this July, was an average shortage of $2,100. And payments rising by $175 a month.
+i3 | Now divide $2,100 by twelve. It's exactly $175.
+i4 | The report doesn't spell out how that number was built. But if it's only the shortage, spread over a year, then it's only the catch-up. Any higher bills going forward would come on top.
+# branches
+j1 | So what happens next? Let's run the same house three ways.
+j2 | In version one, the bills stop rising. After twelve months, the catch-up is finished, and the payment drops by $133. It doesn't go back to where it began. But it does come down.
+j3 | In version two, the bills jump by another $1,200. Now the catch-up never ends. One finishes, and the next one starts.
+j4 | In version three, the homeowner pays the whole $1,600 shortage with one check. And the payment goes up by $100, instead of $233.
+j5 | That looks like a win. But add up the year. It's the same $2,800. The only thing that changed is when it gets paid.
+j6 | It can also run in reverse. If the analysis finds a surplus of $50 or more, and you're current, the rules say it has to be refunded within thirty days.
+# newbuild
+k1 | There's one group that can get hit much harder. People who buy a brand-new house.
+k2 | Early property tax bills can be based on the land alone. Because when the county last looked, the house wasn't there.
+k3 | Say the tax on the empty lot is $900 a year. And the tax on the finished home is $4,800.
+k4 | If escrow was set up for the first number, the county eventually bills for the second.
+k5 | That's $325 more a month, on layer one alone. Before any catch-up.
+# long
+l1 | Now zoom out, to the full thirty years.
+l2 | The loan payment is a flat line. It never moves.
+l3 | But suppose taxes and insurance grow by 6 percent a year. That's an assumption, not a forecast.
+l4 | In year 27, escrow becomes bigger than the loan payment.
+l5 | The house is almost paid off. And the monthly payment is close to the highest it's ever been.
+l6 | Then the loan ends. And this part doesn't.
+# check
+m1 | So if this letter shows up, here are four things worth looking at.
+m2 | One. Find the annual escrow account statement. It shows what they expected to pay, next to what they actually paid. The line that jumped is your answer.
+m3 | Two. Check that line against the real bill. If the tax figure doesn't match the county's, or an exemption is missing, that's something you can dispute.
+m4 | Three. Look at the shortage on its own. If it's at least one month of escrow, and they choose to collect it, federal rules give you at least twelve months to repay.
+m5 | And four. Layer one is the source. A cheaper policy, or a successful tax appeal, lowers the bills themselves. Layers two and three only exist because the bills moved.
+# outro
+n1 | So the bank didn't break its promise. The rate is fixed. The payment never was.
+n2 | And that letter isn't one increase. It's three. The new price. The old price, again. And a fuller tank.
+n3 | Next time, we'll open up another number. The one an insurance company writes down, when it decides what your totaled car was worth.
+n4 | The sources, and the full calculation, are in the description.
