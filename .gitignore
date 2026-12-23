@@ -1,0 +1,8 @@
+.env
+config.yaml
+data/
+output/
+imports/
+.venv/
+__pycache__/
+.pytest_cache/

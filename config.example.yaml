@@ -1,0 +1,26 @@
+# Скопируйте в config.yaml и поменяйте под себя. Все параметры необязательны:
+# город и языки можно задать и в командной строке, она важнее этого файла.
+city: Warszawa
+country: PL
+langs: [pl, en, ru]
+msg_lang: pl          # язык первого сообщения: ru, uk, pl, en
+sender: ""            # ваше имя; пусто - сообщение без представления
+format: xlsx          # csv, xlsx или both
+
+# Уберите лишнее, если источник не нужен
+sources: [google_maps, osm, twogis, instagram, booking, facebook, web]
+
+pages: 3              # страниц поисковой выдачи на запрос
+verify_limit: 200     # у скольких лидов без сайта перепроверять это поиском (1 запрос на лид)
+osm_all_hairdressers: false   # true - брать из OSM все парикмахерские, не только барбершопы
+
+# Сколько запросов в месяц разрешено потратить. Скрипт остановится сам.
+monthly_limits:
+  google: 900
+  serper: 2400
+  brave: 900
+  twogis: 900
+
+# Свои запросы (город добавится сам)
+# queries:
+#   pl: ["barber shop", "fryzjer męski", "strzyżenie brody"]
