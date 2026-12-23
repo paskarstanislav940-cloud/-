@@ -2,22 +2,16 @@
 
 Локальный инструмент для вертикальных стримерских нарезок 1080×1920: сверху вебка, в середине баннер или вопрос из чата, снизу эквалайзер по звуку клипа или второй кроп (игра).
 
-## Установка
-
-Нужны Python 3.10+ и FFmpeg 6 или новее. `yt-dlp` и остальные Python-пакеты поставит скрипт запуска.
-
-| Система | FFmpeg и Python |
-|---|---|
-| Windows | `winget install Gyan.FFmpeg Python.Python.3.12`, затем открыть новое окно терминала. Либо положить `ffmpeg.exe` и `ffprobe.exe` в папку `bin/` проекта |
-| macOS | `brew install ffmpeg python` |
-| Ubuntu/Debian | `sudo apt install ffmpeg python3-venv` |
-
 ## Запуск
 
-- Windows: двойной клик по `run.bat`
-- macOS/Linux: `./run.sh`
+**Windows:** двойной клик по `run.bat`. Первый запуск сам поставит FFmpeg, Python и пакеты через `winget` и создаст на рабочем столе ярлык «Narezka 9x16». Дальше запускайте ярлыком. Если программа уже работает, он просто откроет её в браузере.
 
-Откроется http://127.0.0.1:8787. Другой порт: `run.bat --port 9000`. Сервер доступен только с вашего компьютера.
+**macOS:** `brew install ffmpeg python`, затем `./run.sh`
+**Ubuntu/Debian:** `sudo apt install ffmpeg python3-venv`, затем `./run.sh`
+
+Нужны Python 3.10+ и FFmpeg 6 или новее. Без `winget` положите `ffmpeg.exe` и `ffprobe.exe` в папку `bin/` проекта, а Python возьмите с python.org.
+
+Интерфейс открывается на http://127.0.0.1:8787 и доступен только с вашего компьютера. Другой порт: `run.bat --port 9000`. Остановить: закрыть окно программы.
 
 Вручную:
 

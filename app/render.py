@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -173,19 +174,19 @@ def _encoder_args(ex: Export) -> list[str]:
 @lru_cache(maxsize=1)
 def available_encoders() -> list[dict]:
     """Список -encoders врёт про железо, поэтому каждый кодек проверяем пробным кадром."""
-    out = []
-    for name, title in ENCODERS.items():
+    def works(name: str) -> bool:
         try:
             r = subprocess.run(
                 [tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=s=640x640:d=0.1",
                  "-pix_fmt", "yuv420p", "-c:v", name, "-f", "null", "-"],
                 stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
-            ok = r.returncode == 0
+            return r.returncode == 0
         except subprocess.TimeoutExpired:
-            ok = False
-        if ok:
-            out.append({"id": name, "title": title})
-    return out
+            return False
+
+    with ThreadPoolExecutor(len(ENCODERS)) as pool:  # разом: на старте страница ждёт этот список
+        ok = list(pool.map(works, ENCODERS))
+    return [{"id": n, "title": t} for (n, t), good in zip(ENCODERS.items(), ok) if good]
 
 
 def _measure_loudness(job: Job, src: Path, start: float, dur: float, lufs: float) -> str | None:
