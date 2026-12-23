@@ -1,5 +1,5 @@
 import { W, H, bandCount, drawFrame } from './preview.js';
-import { el, fill, get, icon, renderPanel, TABS } from './panel.js';
+import { el, fill, get, icon, renderPanel, STEPS } from './panel.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -7,9 +7,9 @@ const enc = encodeURIComponent;
 const video = $('video'), loop = $('loop');
 
 const S = { layout: null, export: null };       // макет — то, что уходит в пресет
-let info, banners = [], sources = [], meta = null, tab = 'Кадр';
+let info, banners = [], sources = [], meta = null, step = 'cam', many = false;
 let tIn = 0, tOut = 0, view = [0, 1], segments = [], selected = -1;
-let layers = { base: null, mid: null }, levels = null, jobs = [], logJob = null, logPos = 0, preset = '';
+let layers = { base: null, mid: null }, levels = null, found = [], foundAt = 0, jobs = [], logJob = null, logPos = 0, preset = '';
 
 // ---------- утилиты
 async function api(path, opt = {}) {
@@ -122,18 +122,22 @@ const store = debounce(() => {
 }, 300);
 function changed(path = '') {
   $('still').hidden = true;
-  if (/^layout\.(top|mid|pad_top)$/.test(path)) {
-    S.layout.top = Math.round(S.layout.top / 2) * 2;
-    S.layout.mid = clamp(Math.round(S.layout.mid / 2) * 2, 0, H - S.layout.top);
-    S.layout.pad_top = clamp(Math.round(S.layout.pad_top / 2) * 2, 0, S.layout.top - 64);
-    if ($('lock').checked) { refit('cam'); refit('bottom'); }
-    syncPanel();
-  }
-  if (/\.fit$/.test(path) || !path) placeCrops();
+  if (/^layout\.(top|mid|pad_top)$/.test(path)) fixHeights(path === 'layout.top');
+  if (path === 'layout.middle.image') fitBanner();
   loadLoop(); store(); refreshLayers(); refreshLevels(); placeSplits(); placeCrops();
 }
+function fixHeights(byHand) {
+  const l = S.layout;
+  l.top = clamp(Math.round(l.top / 2) * 2, 200, H);
+  l.mid = clamp(Math.round(l.mid / 2) * 2, 0, H - l.top);
+  l.pad_top = clamp(Math.round(l.pad_top / 2) * 2, 0, l.top - 64);
+  if (byHand) S.whole = false;  // высоту задали вручную, вебка подстраивается под блок
+  if (S.whole) wholeCam(); else refit('cam');
+  refit('bottom');
+  syncPanel(); drawCamSize();
+}
 function syncPanel() {  // обновить числа без пересборки, чтобы не терять фокус
-  for (const n of $('panel').querySelectorAll('[data-path]')) {
+  for (const n of document.querySelectorAll('.work [data-path]')) {
     if (n !== document.activeElement || n.type === 'range') n.value = +(+get(S, n.dataset.path)).toFixed(3);
     if (n.type === 'range') fill(n);
   }
@@ -148,7 +152,7 @@ const ctx = {
     for (const s of segments) if (s.kind === 'img:' + name) s.kind = '';
     await loadBanners(); changed();
   }),
-  cropUI,
+  cropUI, placeUI, rebuild: panel,
   sources: () => sources,
   setLoop: guard(async name => {
     if (name) await ensureReady(name);
@@ -186,29 +190,221 @@ async function ensureReady(name) {
     await new Promise(r => setTimeout(r, 300));
   }
 }
+
+// ---------- шаги
+const TITLES = {
+  cam: ['Где вебка стримера?', 'Обведи её мышкой, края прилипнут сами. Точки по краям можно подвинуть.'],
+  mid: ['Что поставить на баннер?', 'Он лежит между вебкой и низом. Тяни прямо на ролике, чтобы сдвинуть.'],
+  bottom: ['Что будет снизу?', ''],
+  cut: ['Какой момент режем?', 'Тяни края выделения. Играет то, что видно слева.'],
+  done: ['Твои ролики', ''],
+};
+const STEP_NAMES = { cam: 'Вебка', mid: 'Баннер', bottom: 'Низ', cut: 'Момент', done: 'Готово' };
+const ORDER = Object.keys(STEP_NAMES);
+// маленькая схема ролика: сразу видно, что получится
+function thumb(mid, bottom) {
+  const M = {
+    none: '', image: '<rect y="43" width="54" height="13" fill="#ffd21f"/><path d="M6 53l6-6 5 5 3-3 4 4z" fill="#17130a"/><path d="M29 47h18M29 51h12" stroke="#17130a" stroke-width="2"/>',
+    chat: '<rect x="3" y="39" width="48" height="13" fill="#17191f"/><path d="M6 43.5h13" stroke="#57d495" stroke-width="2.5"/><path d="M21 43.5h26M6 48h22" stroke="#fff" stroke-width="2"/>',
+    title: '<g stroke="#000" stroke-width="7" stroke-linecap="round"><path d="M12 41h30M9 49h36"/></g><g stroke-width="4" stroke-linecap="round"><path d="M12 41h30" stroke="#c87bff"/><path d="M9 49h36" stroke="#fff"/></g>',
+    card: '<rect y="40" width="54" height="20" fill="#000"/><rect x="4" y="42" width="46" height="16" rx="4" fill="#2b3040"/><path d="M9 47h12" stroke="#ffd21f" stroke-width="2.5"/><path d="M9 52.5h30" stroke="#fff" stroke-width="2"/>',
+  };
+  const ray = (r0, f) => Array.from({ length: 20 }, (_, i) => { const a = i / 20 * 6.283, r = r0 + 2.5 + f(i); return `M${27 + Math.sin(a) * r0} ${70 - Math.cos(a) * r0}L${27 + Math.sin(a) * r} ${70 - Math.cos(a) * r}`; }).join('');
+  const B = {
+    circle: `<path d="${ray(10, i => i % 3 * 2.3)}" stroke="#ffd21f" stroke-width="1.7"/>`,
+    bars: `<path d="${[5, 9, 15, 11, 18, 8, 13, 6, 10].map((h, i) => `M${7 + i * 5} ${70 - h / 2}v${h}`).join('')}" stroke="#ffd21f" stroke-width="2.5"/>`,
+    wave: '<path d="M4 70c3 0 3-7 6-7s4 15 8 15 4-19 8-19 4 18 8 18 4-12 7-12 4 5 9 5" fill="none" stroke="#ffd21f" stroke-width="2.5"/>',
+    video: '<rect y="46" width="54" height="50" fill="#4d7cff"/><path d="M0 96l17-21 11 11 9-9 17 19z" fill="#2c51bd"/><path d="M27 63v10M22 68h10" stroke="#fff" stroke-width="1.5"/>',
+    loop: '<circle cx="27" cy="70" r="16" fill="none" stroke="#4dd0ee" stroke-width="3.5" stroke-dasharray="86 15"/><circle cx="31" cy="66" r="3.6" fill="#ff7b5a"/>',
+    image: '<rect y="46" width="54" height="50" fill="#56c7a0"/><circle cx="40" cy="59" r="5" fill="#fff"/><path d="M0 96l20-24 14 14 8-7 12 17z" fill="#2c7d62"/>',
+    empty: '',
+  };
+  const t = document.createElement('template');
+  t.innerHTML = `<svg viewBox="0 0 54 96" aria-hidden="true"><rect width="54" height="96" fill="#05070c"/><rect width="54" height="46" fill="#7f8db0"/><circle cx="27" cy="19" r="8" fill="#e9edf7"/><path d="M11 46c0-11 7-16 16-16s16 5 16 16z" fill="#e9edf7"/>${B[bottom]}${M[mid]}</svg>`;
+  return t.content.firstChild;
+}
+const midKind = () => { const m = S.layout.middle; return !m.enabled ? 'none' : m.mode === 'image' ? 'image' : m.question.style; };
+const lowKind = () => S.layout.bottom.mode === 'viz' ? S.layout.bottom.viz.shape : S.layout.bottom.mode;
+function setMid(kind) {
+  const m = S.layout.middle;
+  m.enabled = kind !== 'none';
+  if (kind === 'none') { S.layout.mid = 0; fixHeights(); }
+  else if (kind === 'image') { m.mode = 'image'; m.image ??= banners[0] ?? null; m.scale = 1; m.offset_y = 0; if (m.image) fitBanner(true); else { S.layout.mid = 300; fixHeights(); } }
+  else {
+    m.mode = 'question';
+    const q = m.question, was = q.style;
+    q.style = kind; m.scale = 1;
+    if (was !== kind || q.text === '') Object.assign(q, {
+      chat: { width: 1040, padding: 22, radius: 0, size: 50, font: 'Golos', align: 'left', nick_color: '#3fd16b' },
+      card: { width: 960, padding: 44, radius: 28, size: 52, font: 'Golos', align: 'left', nick_color: '#ffd21f' },
+      title: { width: 1040, size: 82, font: 'Rubik', align: 'center', nick_color: '#c04bff' },
+    }[kind]);
+    place(kind === 'card' ? 'strip' : 'over');
+  }
+  panel(); changed();
+}
+function place(how) {
+  const m = S.layout.middle;
+  if (how === 'over') { S.layout.mid = 0; m.offset_y = m.mode === 'image' ? 0 : m.question.style === 'title' ? -68 : -90; }
+  else { m.offset_y = 0; S.layout.mid = 300; if (m.mode === 'image') return fitBanner(true); }
+  fixHeights();
+}
+async function fitBanner(force) {  // полоса ровно под картинку, без чёрных полей
+  const m = S.layout.middle, name = m.image;
+  if (!name || !force && !S.layout.mid) return;
+  const img = new Image();
+  img.src = '/api/banners/' + enc(name);
+  try { await img.decode(); } catch { return; }
+  if (m.image !== name || m.mode !== 'image') return;
+  S.layout.mid = clamp(W * img.naturalHeight / img.naturalWidth, 60, 700);
+  fixHeights(); changed();
+}
+function placeUI() {
+  const over = S.layout.mid === 0, box = el('div', { className: 'choice', role: 'group', ariaLabel: 'Где лежит' });
+  for (const [v, t] of [['strip', 'Отдельной полосой'], ['over', 'Поверх вебки']])
+    box.append(el('button', { textContent: t, className: (v === 'over') === over ? 'on' : '', onclick: () => { place(v); panel(); changed(); } }));
+  return el('div', { className: 'row' }, el('label', { textContent: 'Где лежит' }), box);
+}
+function setLow(kind) {
+  const b = S.layout.bottom;
+  if (['circle', 'bars', 'wave'].includes(kind)) {
+    b.mode = 'viz';
+    if (b.viz.shape !== kind) Object.assign(b.viz, { shape: kind, bars: { circle: 96, bars: 48, wave: 40 }[kind] });
+  } else b.mode = kind;
+  if (kind === 'video') refit('bottom');
+  panel(); changed();
+}
+function drawTiles() {
+  const make = (list, cur, pick, art) => list.map(([v, t]) => el('button', { className: v === cur ? 'on' : '', ariaPressed: v === cur, onclick: () => pick(v) }, art(v), t));
+  const low = lowKind(), mid = midKind();
+  $('tiles').replaceChildren(...{
+    mid: () => make([['image', 'Своя картинка'], ['chat', 'Вопрос из чата'], ['title', 'Заголовок'], ['card', 'Плашка с ником'], ['none', 'Без баннера']], mid, setMid, v => thumb(v, 'empty')),
+    bottom: () => make([['video', 'Игра со стрима'], ['circle', 'Круг под звук'], ['bars', 'Столбики'], ['wave', 'Волна'], ['loop', 'Свой ролик'], ['image', 'Картинка']], low, setLow, v => thumb('none', v)),
+    cut: () => [el('div', { className: 'choice' }, ...make([[false, 'Один ролик'], [true, 'Сразу несколько']], many, v => { many = v; if (!v) { segments = []; pick(-1); } panel(); }, () => ''))],
+  }[step]?.() ?? []);
+  $('tiles').hidden = !$('tiles').children.length;
+}
 function panel() {
-  $('tabs').replaceChildren(...Object.keys(TABS).map(t => el('button', { textContent: t, className: t === tab ? 'on' : '', onclick: () => { tab = t; panel(); } })));
-  renderPanel($('panel'), tab, ctx);
+  if (!meta) return;
+  const show = (id, on) => { $(id).hidden = !on; };
+  $('steps').replaceChildren(...ORDER.map((k, i) => el('button', { className: k === step ? 'on' : '', ariaCurrent: k === step ? 'step' : null, title: STEP_NAMES[k], onclick: () => go(k) },
+    el('span', { textContent: i + 1 }), STEP_NAMES[k])));
+  $('title').textContent = TITLES[step][0];
+  $('lead').textContent = TITLES[step][1]; show('lead', TITLES[step][1]);
+  const game = step === 'bottom' && S.layout.bottom.mode === 'video';
+  show('viewer', step === 'cam' || game); show('camTools', step === 'cam'); show('cutTools', step === 'cut'); show('doneTools', step === 'done');
+  if (step === 'cut') show('many', many);
+  if (step === 'cam') drawCamSize();
+  drawTiles();
+  const spec = STEPS[step] ?? { basic: [], more: [] };
+  renderPanel($('basic'), spec.basic, ctx); renderPanel($('moreBody'), spec.more, ctx);
+  show('more', $('moreBody').children.length); show('basic', $('basic').children.length);
+  $('back').textContent = step === 'cam' ? 'Другое видео' : 'Назад';
+  show('next', true); renderLabel();
+  fitStage(); placeCrops();
+}
+function renderLabel() {
+  const n = many && segments.length || 1, last = n % 10, tens = n % 100;
+  const word = last === 1 && tens !== 11 ? 'ролик' : last > 1 && last < 5 && (tens < 10 || tens > 20) ? 'ролика' : 'роликов';
+  $('next').textContent = step === 'cut' ? (n === 1 ? 'Сделать ролик' : `Сделать ${n} ${word}`) : step === 'done' ? 'Нарезать ещё' : 'Дальше';
+}
+function go(k) { step = k; $('more').open = false; $('scroll').scrollTop = 0; $('still').hidden = true; panel(); }
+$('next').onclick = guard(async () => {
+  if (step === 'cut') return startRender();
+  go(step === 'done' ? 'cut' : ORDER[ORDER.indexOf(step) + 1]);
+});
+$('back').onclick = () => step === 'cam' ? home() : go(ORDER[ORDER.indexOf(step) - 1]);
+$('home').onclick = () => home();
+function home() {
+  video.pause(); wanted = '';
+  $('editor').hidden = $('steps').hidden = true; $('start').hidden = false;
+  meta = null; loadSources();
 }
 
 // ---------- кроп
 const cropObj = which => which === 'cam' ? S.layout.cam : S.layout.bottom.crop;
 const blockAspect = which => W / Math.max(2, which === 'cam' ? S.layout.top - S.layout.pad_top : H - S.layout.top - S.layout.mid);
-function refit(which) {
+function refit(which) {  // рамка в пропорциях блока; для вебки — внутри найденных границ
   if (!meta) return;
-  const c = cropObj(which), asp = blockAspect(which) * meta.height / meta.width;  // в долях кадра
+  const c = cropObj(which), box = which === 'cam' && S.exact ? S.exact : { x: 0, y: 0, w: 1, h: 1 };
+  const asp = blockAspect(which) * meta.height / meta.width;  // в долях кадра
   const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
-  const w = Math.min(c.w, 1, asp), h = w / asp;
-  Object.assign(c, { w, h, x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h) });
+  const w = which === 'cam' ? Math.min(box.w, box.h * asp) : Math.min(c.w, 1, asp), h = w / asp;
+  Object.assign(c, { w, h, x: clamp(cx - w / 2, box.x, box.x + box.w - w), y: clamp(cy - h / 2, box.y, box.y + box.h - h) });
 }
+function wholeCam() {  // блок принимает форму вебки, ничего не обрезается
+  if (!meta || !S.exact) return;
+  const l = S.layout, h = W * (S.exact.h * meta.height) / (S.exact.w * meta.width);
+  Object.assign(l.cam, S.exact, { fit: 'cover' });
+  l.top = clamp(Math.round((l.pad_top + h) / 2) * 2, 200, 1500);
+  l.mid = Math.min(l.mid, H - l.top);
+}
+function setExact(r, whole = S.whole) {
+  S.exact = { x: r.x, y: r.y, w: r.w, h: r.h }; S.whole = whole;
+  Object.assign(S.layout.cam, S.exact, { zoom: 1 });
+  if (!whole) refit('cam'); else wholeCam();
+  refit('bottom'); drawCamSize(); syncPanel(); changed();
+}
+function drawCamSize() {
+  $('camSize').replaceChildren(...[[true, 'Вебка целиком'], [false, 'Крупно']].map(([v, t]) => el('button', {
+    textContent: t, className: S.whole === v ? 'on' : '', ariaPressed: S.whole === v,
+    onclick: () => { S.whole = v; if (!v) { S.layout.top = S.layout.pad_top + 960; S.layout.mid = Math.min(S.layout.mid, 500); refit('cam'); } else wholeCam(); refit('bottom'); drawCamSize(); syncPanel(); changed(); },
+  })));
+}
+const span = () => ({ source: meta.name, start: tIn, end: Math.max(tOut, tIn + 1) });
+async function findCam(auto) {
+  const name = meta.name;
+  $('finding').hidden = false; $('find').disabled = true;
+  try {
+    const list = await api('webcam', { json: span() });
+    if (meta?.name !== name || auto && touched) return;
+    found = list; foundAt = 0; $('findNext').hidden = list.length < 2;
+    if (list.length) { setExact(list[0], true); toast('Нашёл вебку. Если мимо, просто обведи её мышкой'); }
+    else {
+      if (auto && S.exact && S.exact.w < .98) {  // рамка с прошлого стрима годится, только если под ней и тут есть границы
+        const [r] = await api('webcam', { json: { ...span(), rect: S.exact } });
+        if (meta?.name !== name || touched) return;
+        if (r.snapped >= 3) return setExact(r, true);
+      }
+      setExact({ x: 0, y: 0, w: 1, h: 1 }, false);
+      if (S.layout.top < 900) { S.layout.top = 960 + S.layout.pad_top; fixHeights(); changed(); }
+      toast('Отдельной вебки не видно. Если она есть, обведи её мышкой');
+    }
+  } finally { $('finding').hidden = true; $('find').disabled = false; }
+}
+let touched = false;
+$('find').onclick = guard(() => findCam(false));
+$('findNext').onclick = () => { foundAt = (foundAt + 1) % found.length; setExact(found[foundAt], true); };
+let snapSeq = 0;
+async function snapCam() {  // мышкой обвели примерно — сервер подтянет к настоящим границам
+  const c = S.layout.cam, seq = ++snapSeq, name = meta.name;
+  const [r] = await api('webcam', { json: { ...span(), rect: { x: c.x, y: c.y, w: c.w, h: c.h } } });
+  if (seq !== snapSeq || meta?.name !== name) return;
+  setExact(r, true);
+  if (r.snapped === 4) toast('Прилипло ровно по краям вебки');
+  else if (r.snapped) toast('Часть краёв не нашёл, проверь точки');
+}
+const snapSoon = guard(snapCam);
 function placeCrops() {
   for (const [id, which] of [['cropCam', 'cam'], ['cropBottom', 'bottom']]) {
     const c = cropObj(which), n = $(id);
-    n.hidden = which === 'bottom' && S.layout.bottom.mode !== 'video';
+    n.hidden = which !== (step === 'cam' ? 'cam' : 'bottom');
     Object.assign(n.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%' });
+    n.classList.toggle('top', c.y < .09);
     if (meta) n.dataset.size = `${Math.round(c.w * meta.width)}×${Math.round(c.h * meta.height)}`;
   }
-  for (const n of $('panel').querySelectorAll('[data-crop]')) if (n !== document.activeElement) n.value = cropPx(n);
+  for (const n of document.querySelectorAll('.work [data-crop]')) if (n !== document.activeElement) n.value = cropPx(n);
+}
+// лупа у пальца: край видно до пикселя
+function loupe(x, y) {
+  const n = $('loupe'), g = n.getContext('2d'), k = 10, half = 7.5, r = $('vwrap');
+  n.hidden = false;
+  g.imageSmoothingEnabled = false; g.fillStyle = '#0b0f18'; g.fillRect(0, 0, 150, 150);
+  g.drawImage(video, x * video.videoWidth - half, y * video.videoHeight - half, half * 2, half * 2, 0, 0, 150, 150);
+  g.fillStyle = '#ffd21f'; g.fillRect(74, 0, 2, 150); g.fillRect(0, 74, 150, 2);
+  const px = x * r.clientWidth, py = y * r.clientHeight;
+  n.style.left = clamp(px + (px > r.clientWidth / 2 ? -180 : 30), 4, Math.max(4, r.clientWidth - 154)) + 'px';
+  n.style.top = clamp(py - 75, 4, Math.max(4, r.clientHeight - 154)) + 'px';
 }
 const cropPx = n => {
   const [which, k] = n.dataset.crop.split('.'), full = k === 'x' || k === 'w' ? meta?.width ?? 1920 : meta?.height ?? 1080;
@@ -230,13 +426,14 @@ function cropUI(path) {
       else {
         const pos = k === 'w' ? 'x' : 'y';
         c[k] = clamp(v, 16 / full, 1 - c[pos]);
-        if ($('lock').checked && meta) {
+        if (which === 'bottom' && meta) {
           const asp = blockAspect(which) * meta.height / meta.width;
           let w = k === 'w' ? c.w : c.h * asp;
           w = Math.min(w, 1 - c.x, (1 - c.y) * asp);
           c.w = w; c.h = w / asp;
         }
       }
+      if (which === 'cam') { touched = true; setExact(c, true); }
       n.blur(); changed();
     };
     box.append(el('div', {}, el('label', { textContent: t, className: 'dim' }), n));
@@ -248,7 +445,9 @@ function initCrop(id, which) {
   drag(node, () => {
     const c = cropObj(which), r0 = { ...c }, r = $('vwrap').getBoundingClientRect();
     return (dx, dy) => {
+      touched = true;
       c.x = clamp(r0.x + dx / r.width, 0, 1 - c.w); c.y = clamp(r0.y + dy / r.height, 0, 1 - c.h);
+      if (which === 'cam' && S.whole) S.exact = { x: c.x, y: c.y, w: c.w, h: c.h };
       changed();
     };
   });
@@ -257,11 +456,23 @@ function initCrop(id, which) {
     const h = el('i');
     Object.assign(h.style, { left: (hx + 1) * 50 + '%', top: (hy + 1) * 50 + '%', cursor: !hx ? 'ns-resize' : !hy ? 'ew-resize' : hx === hy ? 'nwse-resize' : 'nesw-resize' });
     node.append(h);
-    drag(h, () => {
+    drag(h, e => {
       const c = cropObj(which), r0 = { ...c }, r = $('vwrap').getBoundingClientRect(), MIN = .03;
+      const sx = clamp((e.clientX - r.left) / r.width, 0, 1), sy = clamp((e.clientY - r.top) / r.height, 0, 1);
+      let redraw = false;
+      h.addEventListener('pointerup', () => { if (redraw) snapSoon(); }, { once: true });
       return (px, py) => {
+        // угол протащили почти через всю рамку — значит, человек обводит вебку заново
+        redraw = which === 'cam' && hx && hy && -px * hx > r0.w * .6 * r.width && -py * hy > r0.h * .6 * r.height;
+        if (redraw) {
+          touched = true; S.whole = true; snapSeq++;
+          const x1 = clamp(sx + px / r.width, 0, 1), y1 = clamp(sy + py / r.height, 0, 1);
+          Object.assign(c, { x: Math.min(sx, x1), y: Math.min(sy, y1), w: Math.abs(x1 - sx), h: Math.abs(y1 - sy), zoom: 1 });
+          loupe(x1, y1); return placeCrops();
+        }
         const dx = px / r.width * hx, dy = py / r.height * hy;
-        if ($('lock').checked) {
+        touched = true;
+        if (which === 'bottom' || !S.whole) {
           const asp = blockAspect(which) * meta.height / meta.width;
           // неподвижная точка — противоположный край (или центр, если тянут за середину стороны)
           const ax = r0.x + r0.w * (1 - hx) / 2, ay = r0.y + r0.h * (1 - hy) / 2;
@@ -276,15 +487,38 @@ function initCrop(id, which) {
           if (hy > 0) c.h = clamp(r0.h + dy, MIN, 1 - r0.y);
           if (hy < 0) { c.h = clamp(r0.h + dy, MIN, r0.y + r0.h); c.y = Math.max(0, r0.y + r0.h - c.h); }
         }
+        if (which === 'cam' && S.whole) { S.exact = { x: c.x, y: c.y, w: c.w, h: c.h }; wholeCam(); refit('bottom'); }
+        loupe(c.x + c.w * (hx + 1) / 2, c.y + c.h * (hy + 1) / 2);
         changed();
       };
     });
   }
 }
 
+drag($('vwrap'), e => {  // обвести новую рамку прямо по видео
+  if (!meta || step !== 'cam') return;
+  const r = $('vwrap').getBoundingClientRect(), x0 = clamp((e.clientX - r.left) / r.width, 0, 1), y0 = clamp((e.clientY - r.top) / r.height, 0, 1);
+  const c = S.layout.cam, old = { ...S.exact ?? c };
+  let moved = false;
+  $('vwrap').addEventListener('pointerup', () => {
+    $('loupe').hidden = true;
+    if (!moved) return;
+    if (c.w < .04 || c.h < .04) return setExact(old);
+    snapSoon();
+  }, { once: true });
+  return (dx, dy) => {
+    if (Math.hypot(dx, dy) < 6) return;
+    moved = touched = true; S.whole = true; snapSeq++;
+    const x1 = clamp(x0 + dx / r.width, 0, 1), y1 = clamp(y0 + dy / r.height, 0, 1);
+    Object.assign(c, { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.max(.005, Math.abs(x1 - x0)), h: Math.max(.005, Math.abs(y1 - y0)), zoom: 1 });
+    loupe(x1, y1); placeCrops();
+  };
+});
+addEventListener('pointerup', () => { $('loupe').hidden = true; });
+
 // ---------- макет 9:16: размеры, границы, перетаскивание
 function fitStage() {
-  const s = $('stage'), h = Math.min(s.clientHeight - 20, (s.clientWidth - 20) * 16 / 9);
+  const s = $('stage'), h = Math.min(s.clientHeight - 14, (s.clientWidth - 14) * 16 / 9);
   $('frame').style.height = h + 'px'; $('frame').style.width = h * 9 / 16 + 'px';
   if (meta) {
     const v = $('viewer'), k = Math.min(v.clientWidth / meta.width, v.clientHeight / meta.height);
@@ -303,7 +537,7 @@ drag($('split1'), () => {
   return (dx, dy) => { // нижняя граница стоит на месте, меняются верх и середина
     S.layout.top = m0 ? clamp(t0 + dy * k, 200, sum) : clamp(t0 + dy * k, 200, H);
     S.layout.mid = m0 ? sum - S.layout.top : 0;
-    changed('layout.top');
+    S.whole = false; changed('layout.top');
   };
 });
 drag($('split2'), () => {
@@ -344,7 +578,7 @@ function drawTimeline() {
   g.setTransform(d, 0, 0, d, 0, 0);
   g.clearRect(0, 0, w, h);
   if (!meta) return;
-  g.fillStyle = '#3a2116'; g.fillRect(xOf(tIn), 16, xOf(tOut) - xOf(tIn), h - 16);
+  g.fillStyle = '#3a3520'; g.fillRect(xOf(tIn), 16, xOf(tOut) - xOf(tIn), h - 16);
   const env = meta.env, st = meta.env_step;
   const mid = (h + 18) / 2;
   for (let x = 0; x < w; x += 3) {
@@ -352,21 +586,21 @@ function drawTimeline() {
     let m = -80;
     for (let i = a; i < b && i < env.length; i++) if (env[i] > m) m = env[i];
     const hh = Math.max(0, (m + 55) / 55) * (h - 26), t = tOf(x);
-    g.fillStyle = t >= tIn && t <= tOut ? '#ff7433' : '#454d54';
+    g.fillStyle = t >= tIn && t <= tOut ? '#ffd21f' : '#46557a';
     g.fillRect(x, mid - hh / 2 - 1, 2, hh + 2);
   }
   const span = view[1] - view[0];
   const step = [.1, .5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600].find(s => s / span * w > 74) ?? 7200;
   g.font = '10px Mono'; g.textBaseline = 'middle';
   for (let t = Math.ceil(view[0] / step) * step; t < view[1]; t += step) {
-    g.fillStyle = '#31373d'; g.fillRect(xOf(t), 3, 1, 10);
-    g.fillStyle = '#8e979f'; g.fillText(tc(t).slice(0, step < 1 ? -1 : -3), xOf(t) + 4, 7);
+    g.fillStyle = '#32405f'; g.fillRect(xOf(t), 3, 1, 10);
+    g.fillStyle = '#9aa6bf'; g.fillText(tc(t).slice(0, step < 1 ? -1 : -3), xOf(t) + 4, 7);
   }
   segments.forEach((s, i) => {
     const x = xOf(s.start), ww = xOf(s.end) - x;
-    g.fillStyle = i === selected ? '#ff7433' : '#3cc4e6'; g.fillRect(x + 1, 15, Math.max(2, ww - 2), 3);
+    g.fillStyle = i === selected ? '#ffd21f' : '#6f97ff'; g.fillRect(x + 1, 15, Math.max(2, ww - 2), 3);
   });
-  g.fillStyle = '#ff7433';
+  g.fillStyle = '#ffd21f';
   for (const x of [xOf(tIn), xOf(tOut) - 4]) { g.beginPath(); g.roundRect(x, 16, 4, h - 16, 2); g.fill(); }
   g.fillStyle = '#fff'; g.fillRect(xOf(video.currentTime) - .75, 0, 1.5, h);
   g.beginPath(); g.arc(xOf(video.currentTime), 4, 4, 0, 7); g.fill();
@@ -378,7 +612,7 @@ function setRange(a, b, keep = false) {
   syncRange(); refreshLevels();
 }
 function syncRange() {
-  $('tIn').value = tc(tIn); $('tOut').value = tc(tOut); $('len').textContent = (tOut - tIn).toFixed(2) + ' с';
+  $('tIn').value = tc(tIn); $('tOut').value = tc(tOut); $('len').textContent = (tOut - tIn).toFixed(1) + ' сек';
 }
 drag(tl, e => {
   if (!meta) return;
@@ -416,8 +650,8 @@ const toggle = () => {
   if (video.paused) { $('still').hidden = true; video.play().catch(e => toast('Не воспроизводится: ' + e.message, true)); } else video.pause();
 };
 video.onplay = video.onpause = () => { $('play').replaceChildren(icon(video.paused ? 'play' : 'pause')); $('play').ariaLabel = video.paused ? 'Пуск' : 'Пауза'; };
-const step = n => { video.pause(); seek(clamp(video.currentTime + n / (meta?.fps || 30), 0, video.duration || 0)); };
-$('play').onclick = toggle; $('stepB').onclick = () => step(-1); $('stepF').onclick = () => step(1);
+const nudge = n => { video.pause(); seek(clamp(video.currentTime + n / (meta?.fps || 30), 0, video.duration || 0)); };
+$('play').onclick = toggle; $('scrub').oninput = e => seek(+e.target.value);
 const markIn = () => setRange(video.currentTime, Math.max(tOut, video.currentTime + .5));
 const markOut = () => setRange(Math.min(tIn, Math.max(0, video.currentTime - .5)), video.currentTime);
 $('markIn').onclick = markIn; $('markOut').onclick = markOut;
@@ -425,7 +659,7 @@ $('tIn').onchange = e => { const t = parseTc(e.target.value); t === null ? syncR
 $('tOut').onchange = e => { const t = parseTc(e.target.value); t === null ? syncRange() : setRange(tIn, t); };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input:not([type=range]):not([type=checkbox]), textarea, select, dialog')) return;
-  const f = { Space: toggle, KeyI: markIn, KeyO: markOut, ArrowLeft: () => step(e.shiftKey ? -30 : -1), ArrowRight: () => step(e.shiftKey ? 30 : 1) }[e.code];
+  const f = { Space: toggle, KeyI: markIn, KeyO: markOut, ArrowLeft: () => nudge(e.shiftKey ? -30 : -1), ArrowRight: () => nudge(e.shiftKey ? 30 : 1) }[e.code];
   if (!f || (e.target.type === 'range' && e.code.startsWith('Arrow'))) return;
   e.preventDefault(); f();
 });
@@ -444,18 +678,18 @@ function drawSegments() {
     });
     const sel = el('select', { ariaLabel: 'Середина отрезка', title: 'Что показать в середине именно этого ролика',
       onchange: () => { s.kind = sel.value; if (s.kind === 'q') { s.nick ??= S.layout.middle.question.nick; s.text ??= S.layout.middle.question.text; } pick(i); } });
-    for (const [v, t] of [['', 'Середина: как в макете'], ['q', 'Свой вопрос'], ...banners.map(b => ['img:' + b, 'Баннер: ' + b])])
+    for (const [v, t] of [['', 'Баннер общий для всех'], ['q', 'Свой вопрос'], ...banners.map(b => ['img:' + b, 'Баннер: ' + b])])
       sel.append(el('option', { value: v, textContent: t, selected: v === s.kind }));
     const row = el('div', { className: 'seg' + (i === selected ? ' on' : '') },
       el('button', { className: 'n mono', textContent: i + 1, title: 'Показать отрезок', onclick: () => { pick(i); seek(s.start); } }),
-      time('start'), time('end'), el('span', { className: 'mono dim', textContent: (s.end - s.start).toFixed(1) + ' с' }), sel,
+      time('start'), time('end'), sel,
       el('button', { className: 'ic', title: 'Убрать отрезок', ariaLabel: 'Убрать отрезок', onclick: () => { segments.splice(i, 1); pick(-1); } }, icon('x')));
     if (s.kind === 'q') row.append(el('div', { className: 'q' },
       el('input', { value: s.nick, maxLength: 60, ariaLabel: 'Ник', oninput: e => { s.nick = e.target.value; if (selected !== i) pickQuiet(i); refreshLayers(); } }),
       el('input', { value: s.text, maxLength: 600, ariaLabel: 'Сообщение', oninput: e => { s.text = e.target.value; if (selected !== i) pickQuiet(i); refreshLayers(); } })));
     return row;
   }));
-  $('render').textContent = segments.length ? `Рендер: ${segments.length} шт.` : 'Рендер выделения';
+  if (step === 'cut') renderLabel();
 }
 function pickQuiet(i) {
   selected = i;
@@ -468,7 +702,6 @@ $('segAdd').onclick = () => {
   if (!meta) return toast('Сначала откройте исходник', true);
   segments.push({ start: tIn, end: tOut, kind: '' }); pick(segments.length - 1);
 };
-$('segClear').onclick = () => { segments = []; pick(-1); };
 $('cutMode').onchange = () => { $('cutCountL').hidden = $('cutMode').value === 'fixed'; };
 $('cutGo').onclick = guard(async () => {
   if (!meta) return toast('Сначала откройте исходник', true);
@@ -478,22 +711,24 @@ $('cutGo').onclick = guard(async () => {
   const parts = await api('split', { json: { source: meta.name, mode: $('cutMode').value, start, end, length: +$('cutLen').value, count: +$('cutCount').value } });
   segments = parts.map(p => ({ ...p, kind: '' }));
   selected = -1; drawSegments(); refreshLayers();
-  toast(`Отрезков: ${segments.length}`);
+  toast(`Получилось: ${segments.length}. Нажми на номер, чтобы посмотреть`);
 });
-$('render').onclick = guard(async () => {
-  if (!meta) return toast('Сначала откройте исходник', true);
-  const list = segments.length ? segments : [{ start: tIn, end: tOut, kind: '' }];
+async function startRender() {
+  const list = many && segments.length ? segments : [{ start: tIn, end: tOut, kind: '' }];
   const added = await api('render', { json: { source: meta.name, layout: S.layout, export: S.export, segments: list.map(s => ({ start: s.start, end: s.end, override: overrideOf(s) })) } });
-  showLog(added[0].id); poll();
-});
+  showLog(added[0].id); go('done'); poll();
+}
 
 // ---------- исходники
-async function loadSources(select) {
+async function loadSources() {
   const list = await api('sources');
   sources = list.map(s => s.name);
-  const cur = select ?? meta?.name ?? '';
-  $('source').replaceChildren(el('option', { value: '', textContent: list.length ? '— выберите файл —' : '— папка uploads пуста —' }),
-    ...list.map(s => el('option', { value: s.name, textContent: s.name + (s.duration ? `  ${tc(s.duration).slice(0, -3)}` : ''), selected: s.name === cur })));
+  $('recent').replaceChildren(...(list.length ? [el('h3', { textContent: 'Недавние' }), ...list.slice(0, 12).map(s => el('div', {},
+    el('button', { className: 'open', onclick: () => openSource(s.name) }, el('span', { textContent: s.name }), el('span', { className: 'mono', textContent: s.duration ? tc(s.duration).slice(0, -3) : '' })),
+    el('button', { className: 'ic', title: 'Удалить с диска', ariaLabel: 'Удалить ' + s.name, onclick: guard(async () => {
+      if (!confirm(`Удалить «${s.name}» с диска?`)) return;
+      await api('sources/' + enc(s.name), { method: 'DELETE' }); await loadSources();
+    }) }, icon('trash'))))] : []));
 }
 let wanted = '';
 const openSource = guard(async name => {
@@ -502,31 +737,21 @@ const openSource = guard(async name => {
   const ready = (await api('sources')).find(s => s.name === name)?.ready;
   if (!ready) {
     const j = await api(`sources/${enc(name)}/prepare`, { method: 'POST' });
-    toast('Анализирую файл…'); showLog(j.id); return poll();
+    showLog(j.id); return poll();
   }
   const m = await api('sources/' + enc(name));
   if (wanted !== name) return;
   meta = m; segments = []; selected = -1; levels = null; levelsKey = '';
-  tIn = 0; tOut = Math.min(meta.duration, 60); view = [0, meta.duration];
-  $('empty').hidden = true; $('vwrap').hidden = false;
+  tIn = 0; tOut = Math.min(meta.duration, 60); view = [0, meta.duration]; many = false; touched = false; found = []; $('findNext').hidden = true;
+  $('start').hidden = true; $('editor').hidden = $('steps').hidden = false; step = 'cam';
+  $('scrub').max = meta.duration;
   video.src = `/api/sources/${enc(name)}/media`;
-  $('srcInfo').textContent = `${meta.width}×${meta.height}  ${meta.fps} к/с  ${tc(meta.duration)}${meta.has_audio ? '' : '  без звука'}`;
-  if ($('lock').checked) { refit('cam'); refit('bottom'); }
-  fitStage(); syncRange(); drawSegments(); panel(); changed(); await loadSources(name);
+  refit('bottom'); syncRange(); drawSegments(); panel(); changed();
+  await findCam(true);
 });
 video.onerror = () => { if (meta) toast('Браузер не смог открыть видео', true); };
-$('source').onchange = e => openSource(e.target.value);
-$('srcDelete').onclick = guard(async () => {
-  const name = $('source').value;
-  if (!name || !confirm(`Удалить «${name}» с диска?`)) return;
-  if (meta?.name === name) {
-    video.removeAttribute('src'); video.load();
-    meta = null; segments = []; selected = -1; $('vwrap').hidden = true; $('empty').hidden = false; $('srcInfo').textContent = ''; drawSegments();
-  }
-  await api('sources/' + enc(name), { method: 'DELETE' }); await loadSources();
-});
 function pickFile(accept, cb) { const i = el('input', { type: 'file', accept }); i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }
-$('emptyUpload').onclick = $('srcUpload').onclick = () => $('srcFile').click();
+$('srcUpload').onclick = () => $('srcFile').click();
 $('srcFile').onchange = e => { if (e.target.files[0]) uploadVideo(e.target.files[0]); e.target.value = ''; };
 async function sendVideo(file) {
   const btn = $('srcUpload');
@@ -535,17 +760,18 @@ async function sendVideo(file) {
     return await new Promise((ok, bad) => {  // XHR: у fetch нет прогресса отправки
       const x = new XMLHttpRequest();
       x.open('PUT', '/api/sources?name=' + enc(file.name));
-      x.upload.onprogress = e => { $('srcUploadT').textContent = `${Math.floor(e.loaded / e.total * 100)}%`; };
+      x.upload.onprogress = e => { $('srcUploadT').textContent = `загружаю ${Math.floor(e.loaded / e.total * 100)}%`; };
       x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* не JSON */ } x.status < 300 ? ok(d.name) : bad(new Error(d.detail || 'Ошибка загрузки')); };
       x.onerror = () => bad(new Error('Загрузка прервалась'));
       x.send(file);
     });
-  } finally { btn.disabled = false; $('srcUploadT').textContent = 'Загрузить'; }
+  } finally { btn.disabled = false; $('srcUploadT').textContent = 'выбери файл'; }
 }
-const uploadVideo = guard(async file => { const name = await sendVideo(file); await loadSources(name); await openSource(name); });
+const uploadVideo = guard(async file => { const name = await sendVideo(file); await loadSources(); await openSource(name); });
+$('dlUrl').oninput = e => { $('dlRange').hidden = !/\/videos?\//.test(e.target.value); };
 $('dl').onsubmit = guard(async e => {
   e.preventDefault();
-  const start = parseTc($('dlFrom').value), end = parseTc($('dlTo').value);
+  const long = !$('dlRange').hidden, start = long ? parseTc($('dlFrom').value) : null, end = long ? parseTc($('dlTo').value) : null;
   if (start !== null && end === null) return toast('Укажите и конец куска', true);
   const j = await api('sources/download', { json: { url: $('dlUrl').value.trim(), start, end } });
   autoOpen.add(j.id); showLog(j.id); poll(); $('dlUrl').value = '';
@@ -555,7 +781,7 @@ $('dl').onsubmit = guard(async e => {
 async function loadBanners() { banners = await api('banners'); panel(); drawSegments(); }
 const uploadBanner = guard(async (file, path = 'layout.middle.image') => {
   const { name } = await api('banners?name=' + enc(file.name), { method: 'PUT', body: file });
-  if (path === 'layout.middle.image') Object.assign(S.layout.middle, { enabled: true, mode: 'image', image: name });
+  if (path === 'layout.middle.image') { Object.assign(S.layout.middle, { enabled: true, mode: 'image', image: name }); if (S.layout.mid) await fitBanner(true); }
   else S.layout.bottom.image = name;
   await loadBanners(); changed();
 });
@@ -573,27 +799,34 @@ addEventListener('drop', async e => {
 // ---------- пресеты
 async function loadPresets() {
   const list = await api('presets');
-  $('preset').replaceChildren(el('option', { value: '', textContent: '— не выбран —' }), ...list.map(n => el('option', { value: n, textContent: n, selected: n === preset })));
+  $('styleList').replaceChildren(...list.map(n => el('div', {},
+    el('button', { textContent: n, onclick: guard(async () => { applyPreset(await api('presets/' + enc(n))); preset = n; $('styles').open = false; toast(`Стиль «${n}» включён`); }) }),
+    el('button', { className: 'ic', title: 'Удалить стиль', ariaLabel: 'Удалить ' + n, onclick: guard(async () => {
+      if (!confirm(`Удалить стиль «${n}»?`)) return;
+      await api('presets/' + enc(n), { method: 'DELETE' }); if (preset === n) preset = ''; await loadPresets();
+    }) }, icon('x')))));
 }
 function applyPreset(p) {
+  const cam = p.layout.cam, keep = cam.w > .98 && cam.h > .98 && S.exact;  // в готовых стилях кропа нет — вебку не трогаем
   S.layout = p.layout; S.export = p.export;
+  if (keep) setExact(S.exact, S.whole);
+  else {
+    S.exact = { x: cam.x, y: cam.y, w: cam.w, h: cam.h };
+    S.whole = !!meta && Math.abs(W * cam.h * meta.height / (cam.w * meta.width) - (p.layout.top - p.layout.pad_top)) < 8;
+  }
   if (!info.encoders.some(e => e.id === S.export.encoder)) S.export.encoder = info.encoders[0]?.id ?? 'libx264';
   panel(); changed();
 }
-$('preset').onchange = guard(async e => { preset = e.target.value; if (preset) applyPreset(await api('presets/' + enc(preset))); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#styles')) $('styles').open = false; });
 $('presetSave').onclick = guard(async () => {
-  const name = prompt('Название пресета', preset || 'Мой стрим')?.trim();
+  const name = prompt('Название стиля', preset || 'Мой стрим')?.trim();
   if (!name) return;
-  if (name !== preset && (await api('presets')).includes(name) && !confirm(`Пресет «${name}» уже есть. Перезаписать?`)) return;
-  preset = (await api('presets/' + enc(name), { method: 'PUT', json: S })).name;
-  await loadPresets(); toast('Пресет сохранён в presets/');
-});
-$('presetDelete').onclick = guard(async () => {
-  if (!preset || !confirm(`Удалить пресет «${preset}»?`)) return;
-  await api('presets/' + enc(preset), { method: 'DELETE' }); preset = ''; await loadPresets();
+  if (name !== preset && (await api('presets')).includes(name) && !confirm(`Стиль «${name}» уже есть. Перезаписать?`)) return;
+  preset = (await api('presets/' + enc(name), { method: 'PUT', json: { layout: S.layout, export: S.export } })).name;
+  await loadPresets(); toast('Стиль сохранён');
 });
 $('presetExport').onclick = () => {
-  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' })), download: (preset || 'preset') + '.json' });
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ layout: S.layout, export: S.export }, null, 2)], { type: 'application/json' })), download: (preset || 'preset') + '.json' });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $('presetImport').onclick = () => $('presetFile').click();
@@ -603,7 +836,7 @@ $('presetFile').onchange = guard(async e => {
   let data; try { data = JSON.parse(await f.text()); } catch { throw new Error('Это не JSON'); }
   if (!data?.layout) throw new Error('В файле нет макета');
   const name = f.name.replace(/\.json$/i, '');
-  if ((await api('presets')).includes(name) && !confirm(`Пресет «${name}» уже есть. Перезаписать?`)) return;
+  if ((await api('presets')).includes(name) && !confirm(`Стиль «${name}» уже есть. Перезаписать?`)) return;
   preset = (await api('presets/' + enc(name), { method: 'PUT', json: data })).name;  // сервер проверит схему
   await loadPresets(); applyPreset(await api('presets/' + enc(preset)));
 });
@@ -624,7 +857,7 @@ async function poll() {
         await loadSources();
         if (j.result === wanted || autoOpen.has(j.id)) { autoOpen.delete(j.id); openSource(j.result); }
       }
-      if (j.status === 'error') { toast(j.error.split('\n').slice(0, 3).join('\n'), true); showLog(j.id); dock('log'); }
+      if (j.status === 'error') { toast(j.error.split('\n').slice(0, 3).join('\n'), true); showLog(j.id); if (j.kind === 'render') $('logBox').open = true; }
     }
     seen = new Map(jobs.map(j => [j.id, j.status]));
     drawJobs(); await pullLog();
@@ -633,27 +866,20 @@ async function poll() {
   polling = setTimeout(poll, jobs.some(j => j.status === 'running' || j.status === 'queued') ? 500 : 3000);
 }
 function drawJobs() {
-  $('jobs').replaceChildren(...(jobs.length ? jobs.toReversed().sort((a, b) => (b.status === 'running') - (a.status === 'running')).map(j => {
-    const live = j.status === 'running' || j.status === 'queued';
-    const bar = el('i'); bar.style.width = j.progress * 100 + '%';
-    return el('div', { className: `job ${j.status}${j.id === logJob ? ' on' : ''}`, onclick: () => { showLog(j.id); drawJobs(); pullLog(); dock('log'); } },
-      el('span', { className: 't', textContent: j.title, title: j.title }),
-      el('button', { textContent: live ? 'Отмена' : 'Убрать', ariaLabel: live ? 'Отменить' : 'Убрать из списка', onclick: guard(async e => { e.stopPropagation(); await api('jobs/' + j.id, { method: 'DELETE' }); poll(); }) }),
-      el('span', { className: 's', textContent: j.status === 'running' ? j.stage : j.error.split('\n')[0] || STATUS[j.status] }),
-      el('span', { className: 'mono dim', textContent: j.status === 'running' ? `${Math.floor(j.progress * 100)}%` : j.elapsed ? j.elapsed + ' с' : '' }),
-      el('div', { className: 'p' }, bar));
-  }) : [el('div', { className: 'blank', textContent: 'Задач пока нет' })]));
+  const imp = jobs.findLast(j => j.kind === 'import' && ['running', 'queued'].includes(j.status));
+  $('busy').hidden = !imp;
+  if (imp) { $('busyT').textContent = `${imp.stage.startsWith('загрузка') ? 'Скачиваю' : 'Готовлю видео'}: ${Math.floor(imp.progress * 100)}%`; $('busy').querySelector('i').style.width = imp.progress * 100 + '%'; }
+  const list = jobs.filter(j => j.kind === 'render' && j.status !== 'done' && j.status !== 'cancelled');
+  $('jobs').replaceChildren(...list.map(j => {
+    const live = j.status !== 'error', bar = el('i'); bar.style.width = j.progress * 100 + '%';
+    return el('div', { className: 'job ' + j.status },
+      el('span', { textContent: j.title.split(' · ').pop() }),
+      el('button', { textContent: live ? 'Отмена' : 'Убрать', onclick: guard(async () => { await api('jobs/' + j.id, { method: 'DELETE' }); poll(); }) }),
+      el('span', { className: 's', textContent: j.status === 'error' ? j.error : j.status === 'queued' ? 'Ждёт очереди' : `Делаю: ${Math.floor(j.progress * 100)}%` }),
+      ...(live ? [el('div', { className: 'p' }, bar)] : []));
+  }));
 }
-const dock = name => {
-  for (const b of document.querySelectorAll('.dt')) { b.classList.toggle('on', b.dataset.dock === name); $(b.dataset.dock).hidden = b.dataset.dock !== name; }
-  if (name === 'log') $('log').scrollTop = $('log').scrollHeight;
-};
-for (const b of document.querySelectorAll('.dt')) b.onclick = () => dock(b.dataset.dock);
-$('jobsClear').onclick = guard(async () => {
-  for (const j of jobs) if (!['running', 'queued'].includes(j.status)) await api('jobs/' + j.id, { method: 'DELETE' });
-  poll();
-});
-function showLog(id) { if (id !== logJob) { logJob = id; logPos = 0; $('log').textContent = ''; } $('logName').textContent = '№ ' + id; }
+function showLog(id) { if (id !== logJob) { logJob = id; logPos = 0; $('log').textContent = ''; } }
 let pulling = false;
 async function pullLog() {
   if (!logJob || pulling || !jobs.some(j => j.id === logJob)) return;
@@ -669,16 +895,15 @@ async function pullLog() {
 }
 async function loadOutputs() {
   const list = await api('outputs');
-  $('outCount').textContent = list.length || '';
   $('outputs').replaceChildren(...(list.length ? list.map(o => {
     const url = '/api/outputs/' + enc(o.name);
     return el('div', { className: 'out' },
       el('video', { src: url + '#t=0.5', preload: 'metadata', muted: true, title: `${o.name}, ${(o.size / 1e6).toFixed(1)} МБ`, onclick: () => play(o.name, url) }),
-      el('div', {}, el('a', { href: url + '?dl=1', title: 'Скачать', ariaLabel: 'Скачать ' + o.name }, icon('down')),
+      el('div', {}, el('a', { className: 'btn primary', href: url + '?dl=1', textContent: 'Скачать' }),
         el('button', { title: 'Удалить ролик', ariaLabel: 'Удалить ' + o.name, onclick: guard(async () => {
           if (confirm(`Удалить «${o.name}» с диска?`)) { await api('outputs/' + enc(o.name), { method: 'DELETE' }); loadOutputs(); }
         }) }, icon('trash'))));
-  }) : [el('div', { className: 'blank', textContent: 'Готовые ролики появятся здесь. Нажми «Рендер», когда макет готов.' })]));
+  }) : [el('div', { className: 'blank', textContent: 'Здесь появятся готовые ролики.' })]));
 }
 const dlg = $('player');
 function play(name, url) {
@@ -693,9 +918,13 @@ dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
 // ---------- запуск
 function tick() {
   syncLoop();
-  if ($('still').hidden) drawFrame($('canvas').getContext('2d'), effective(), { video, loop, ...layers, levels: levelsNow() });
-  $('now').textContent = tc(video.currentTime);
-  drawTimeline();
+  if (meta && $('still').hidden) drawFrame($('canvas').getContext('2d'), effective(), { video, loop, ...layers, levels: levelsNow() });
+  if (meta) {
+    $('now').textContent = tc(video.currentTime).slice(0, -3);
+    if (document.activeElement !== $('scrub') || !video.paused) $('scrub').value = video.currentTime;
+    fill($('scrub'));
+    if (step === 'cut') drawTimeline();
+  }
   requestAnimationFrame(tick);
 }
 guard(async () => {
@@ -705,12 +934,11 @@ guard(async () => {
   try { saved = JSON.parse(localStorage.getItem('layout')); } catch { /* испорченное сохранение */ }
   // дополняем значениями по умолчанию: формат мог измениться после обновления
   const merge = (d, s) => d && typeof d === 'object' && !Array.isArray(d) ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k, merge(v, s?.[k])])) : s ?? d;
-  Object.assign(S, merge(info.defaults, saved));
+  Object.assign(S, merge(info.defaults, saved), { exact: saved?.exact ?? null, whole: saved?.whole ?? true });
+  if (!saved) Object.assign(S.layout, { mid: 0, middle: { ...S.layout.middle, enabled: false } });  // без баннера, пока его не выбрали
   if (!info.encoders.some(e => e.id === S.export.encoder)) S.export.encoder = info.encoders[0]?.id ?? 'libx264';
-  $('lock').checked = true;
-  $('lock').onchange = () => { if ($('lock').checked) { refit('cam'); refit('bottom'); changed(); } };
   initCrop('cropCam', 'cam'); initCrop('cropBottom', 'bottom');
   await loadBanners(); await loadSources(); await loadPresets(); await loadOutputs();
-  new ResizeObserver(fitStage).observe($('stage')); new ResizeObserver(fitStage).observe($('viewer')); fitStage();
+  for (const id of ['stage', 'viewer', 'timeline']) new ResizeObserver(fitStage).observe($(id));
   changed(); poll(); requestAnimationFrame(tick);
 })();

@@ -248,3 +248,25 @@ def test_only_browser_disconnects_are_silenced(client, caplog):
 
     asyncio.run(run())
     assert "настоящая ошибка" in caplog.text and "10054" not in caplog.text
+
+
+def test_webcam_is_found_and_snapped(client):
+    """«Игра» — меняющийся шум, вебка — почти неподвижная картинка в известном месте."""
+    src = client.root / "uploads" / "stream.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y",
+                    "-f", "lavfi", "-i", "mandelbrot=s=1280x720:r=10:start_scale=2:end_scale=0.2:end_pts=60",
+                    "-f", "lavfi", "-i", "gradients=s=320x240:r=10:c0=0x806040:c1=0xc0a080:speed=0.00001",
+                    "-filter_complex", "[0]trim=duration=6[g];[1]trim=duration=6[c];[g][c]overlay=930:20",
+                    "-pix_fmt", "yuv420p", str(src)], check=True)
+    ready(client, "stream.mp4")
+
+    def px(r):
+        return np.array([r["x"] * 1280, r["y"] * 720, r["w"] * 1280, r["h"] * 720])
+    true = np.array([930, 20, 320, 240])
+    rough = {"x": 915 / 1280, "y": 30 / 720, "w": 345 / 1280, "h": 218 / 720}
+    snapped = client.post("/api/webcam", json={"source": "stream.mp4", "end": 6, "rect": rough}).json()[0]
+    assert snapped["snapped"] == 4 and np.abs(px(snapped) - true).max() <= 3
+    found = client.post("/api/webcam", json={"source": "stream.mp4", "end": 6}).json()
+    assert found and np.abs(px(found[0]) - true).max() <= 3
+    far = {"x": 0.95, "y": 0.95, "w": 0.2, "h": 0.2}  # рамка вылезла за кадр
+    assert client.post("/api/webcam", json={"source": "stream.mp4", "end": 6, "rect": far}).status_code == 200

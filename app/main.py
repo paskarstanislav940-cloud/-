@@ -16,11 +16,11 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import audio, graphics, media, render
+from . import audio, graphics, media, render, webcam
 from .config import (BANNERS, CACHE, FONTS, IMAGE_EXT, OUTPUTS, PRESETS, STATIC, UPLOADS,
                      VIDEO_EXT, inside, safe_name, tool, unique_path)
 from .jobs import Job, queue
-from .models import DownloadRequest, FrameRequest, Layout, Preset, RenderRequest, SplitRequest
+from .models import DownloadRequest, FrameRequest, Layout, Preset, RenderRequest, SplitRequest, WebcamRequest
 
 
 def quiet_disconnects(loop, context: dict) -> None:
@@ -160,6 +160,18 @@ def source_levels(
     lv = audio.levels(path if meta["has_audio"] else None, start, dur, 30, bands,
                       sensitivity, smoothing, (ref_start, ref_end))
     return Response((lv * 255 + 0.5).astype("uint8").tobytes(), media_type="application/octet-stream")
+
+
+@app.post("/api/webcam")
+def find_webcam(req: WebcamRequest):
+    path, meta = media.require_meta(req.source)
+    end = min(req.end, meta["duration"])
+    if end - req.start < 0.5:
+        raise ValueError("Слишком короткий отрезок для поиска вебки")
+    if req.rect:
+        r = req.rect
+        return [webcam.snap(path, meta, req.start, end, (r.x, r.y, min(r.w, 1 - r.x), min(r.h, 1 - r.y)))]
+    return webcam.detect(path, meta, req.start, end)
 
 
 @app.post("/api/split")

@@ -148,6 +148,13 @@ class FrameRequest(Model):
     end: float = Field(gt=0)
 
 
+class WebcamRequest(Model):
+    source: str
+    start: float = Field(0, ge=0)
+    end: float = Field(gt=0)
+    rect: Crop | None = None  # грубая рамка: притянуть к границам вместо поиска с нуля
+
+
 class SplitRequest(Model):
     source: str
     mode: Literal["fixed", "peaks"]
