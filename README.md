@@ -115,7 +115,7 @@ cp .env.example .env
 | We Work Remotely | включён | RSS |
 | Remotive | включён | открытый API |
 | Telegram | включён | веб-версия публичных каналов |
-| Freelancehunt | включён | официальный API; без бесплатного токена пропускается |
+| Freelancehunt | включён | RSS; с `FREELANCEHUNT_TOKEN` официальный API |
 | Work.ua | выключен | страницы сайта; скрипты сайт не пускает (403) |
 | Upwork | выключен | Playwright; RSS закрыт с августа 2024 |
 | LinkedIn | выключен | гостевые страницы поиска |

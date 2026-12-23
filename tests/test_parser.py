@@ -24,6 +24,7 @@ def vac(title="Копирайтер", desc="Нужны статьи для бл�
     ("Копірайтер", "Без дзвінків, віддалено"), ("Chat support", "No phone calls, Microsoft Office needed"),
     ("SEO copywriter", "Strong call to action, back office"), ("Python-разработчик", "Опыт с AI приветствуется"),
     ("Перекладач з англійської", "Тексти для сайту"), ("Верстальщик HTML/CSS", "Верстка лендинга"),
+    ("Бот для Kleinanzeigen", "Нужен бот"), ("Сюжет для хоррор-игры", "Нужен автор"),
     ("Python developer", "You make architecture calls and technical calls"),
     ("Технический писатель, копирайтер", "Работа в офисных программах"),
     ("Content manager", "Fully Remote or Hybrid work format"),
@@ -181,9 +182,15 @@ def test_open_result_falls_back_to_last_table(tmp_path, monkeypatch):
     assert opened == [["xdg-open", str(tmp_path / "vacancies_2026-01-02_10-00-00.xlsx")]]
 
 
-def test_freelancehunt_needs_token_then_uses_api(monkeypatch):
+def test_freelancehunt_uses_rss_or_api(monkeypatch):
     monkeypatch.setenv("FREELANCEHUNT_TOKEN", "")
-    assert p.collect(None, {"sources": {"freelancehunt": {"enabled": True}}}, None) == []
+    feed = ("<rss><channel><item><title>Тексты</title><link>https://freelancehunt.com/project/1.html</link>"
+            "<description>Блог</description><pubDate>Wed, 23 Dec 2026 19:24:35 +0200</pubDate></item></channel></rss>")
+
+    class Feed:
+        def get(self, url, params, headers): return type("R", (), {"content": feed.encode()})()
+    v = p.collect(Feed(), {"sources": {"freelancehunt": {"enabled": True}}}, None)[0]
+    assert v.title == "Тексты" and v.published and v.remote
 
     class Http:
         def get(self, url, params, headers):

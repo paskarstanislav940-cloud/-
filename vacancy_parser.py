@@ -122,10 +122,6 @@ class SourceBlocked(RuntimeError):
     """Сайт отказал в доступе или показал капчу. Обойти это скрипт не пытается."""
 
 
-class SourceSkipped(RuntimeError):
-    """Источнику не хватает настройки, это не ошибка."""
-
-
 class Http:
     """requests с паузами, повторами и понятными ошибками."""
 
@@ -177,7 +173,9 @@ class Http:
 
 
 def read_rss(http: Http, url: str, params: dict | None = None) -> list[dict[str, str]]:
-    soup = BeautifulSoup(http.get(url, params=params).content, "xml")
+    # Лента сделана для программ, поэтому честно представляемся программой.
+    headers = {"User-Agent": "vacancy-parser/1.0 (RSS reader)"}
+    soup = BeautifulSoup(http.get(url, params=params, headers=headers).content, "xml")
     if not soup.find(["rss", "feed", "channel"]):
         raise ValueError(f"{url}: вместо RSS пришла другая страница")
     items = []
@@ -206,7 +204,11 @@ def fetch_freelancehunt(http: Http, cfg: dict) -> Iterable[Vacancy]:
     token = os.getenv("FREELANCEHUNT_TOKEN", "").strip()
     pages = range(1, cfg.get("pages", 3) + 1)
     if not token:
-        raise SourceSkipped("пропущен, нужен бесплатный токен: Настройки -> Ключи -> Freelancehunt")
+        for item in read_rss(http, "https://freelancehunt.com/projects.rss"):
+            yield Vacancy(title=item.get("title", ""), url=item.get("link", ""), source="Freelancehunt",
+                          description=clean(item.get("description", "")), company=item.get("author", ""),
+                          published=parse_date(item.get("pubdate")), remote=True)
+        return
     for page in pages:
         data = http.get("https://api.freelancehunt.com/v2/projects",
                         params={"page[number]": page},
@@ -385,6 +387,7 @@ CATEGORIES: dict[str, tuple[str, int, str, str]] = {
         "Проверить термины и смысл, сдать файл в нужном формате"),
     "Контент и тексты": (
         r"копира[йи]т\w*|копірайт\w*|рерайт\w*|seo[- ]?(?:стат|текст|копи|article|writ|content)\w*|"
+        r"сюжет\w*|(?:учебн|навчальн)\w+ (?:программ|програм|материал|матеріал)\w*|"
         r"сценари[йиея]\w*|сценар(?:ій|ії|ист)\w*|(?:пост|стать|статт|статей)\w* для|"
         r"описани\w+ товар\w*|опис\w* товар\w*|рассыл(?:ка|ки|ок)|розсил(?:ка|ки|ок)|"
         r"контент[- ]?(?:менеджер|мейкер)\w*|написани\w+ (?:стат|текст)\w*|написання \w*текст\w*|"
@@ -409,6 +412,8 @@ CATEGORIES: dict[str, tuple[str, int, str, str]] = {
         66, "Готовит ответы, шаблоны и базу знаний по обращениям",
         "Отправлять ответы в системе клиента, решать спорные случаи, быть на связи"),
     "Код и автоматизация": (
+        r"бот(?:а|ы|у|ів|ов|и)?\b|mini[- ]?app\w*|скрипт\w*|wordpress|opencart|лендинг\w*|"
+        r"(?:разработк|розробк|создани|створенн)\w* (?:[\w-]+ )?сайт\w*|"
         r"python\w*|парс(?:ер|инг)\w*|скрейп\w*|scrap(?:er|ing)|telegram[- ]?(?:bot|бот)\w*|"
         r"(?:телеграм|тг|чат)[- ]?бот\w*|верстк\w+|вёрстк\w+|верста\w+|html\b|\bcss\b|bug ?fix\w*|"
         r"(?:исправ|виправ)\w+ (?:баг|ошиб|помил)\w*|промпт\w*|prompt engineer\w*|"
@@ -810,9 +815,6 @@ def collect(http: Http, cfg: dict, only: list[str] | None) -> list[Vacancy]:
             failed = False
         except SourceBlocked as exc:
             log.warning("%s: %s. Источник можно отключить в настройках", name, exc)
-        except SourceSkipped as exc:
-            log.info("%s: %s", name, exc)
-            continue
         except Exception as exc:  # сбой одного сайта не должен останавливать остальные
             log.error("%s: %s: %s", name, type(exc).__name__, exc)
             log.debug("Подробности", exc_info=True)

@@ -40,7 +40,7 @@ sources:
     enabled: true
     keywords: [Python, Copywriter, Content, Support, "Data Entry", "Prompt Engineer"]
 
-  freelancehunt:      # работает через API, нужен бесплатный FREELANCEHUNT_TOKEN; без него пропускается
+  freelancehunt:      # RSS-лента; если задан FREELANCEHUNT_TOKEN, то API
     enabled: true
     pages: 3
 
