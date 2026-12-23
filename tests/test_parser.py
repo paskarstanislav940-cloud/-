@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import vacancy_parser as p
 
-CFG = {"exclude": ["voice_calls", "office", "physical"], "languages": ["RU", "UA", "EN"], "max_age_days": 14}
+CFG = {"exclude": ["voice_calls", "office", "physical", "dating"], "languages": ["RU", "UA", "EN"], "max_age_days": 14}
 
 
 def vac(title="Копирайтер", desc="Нужны статьи для блога", **kw):
@@ -37,6 +37,8 @@ def test_kept(title, desc):
     ("Chat support", "You will take inbound calls", "voice_calls"), ("Перекладач", "Робота в офісі", "office"),
     ("Python developer", "This is a hybrid role in Kyiv", "office"), ("Копирайтер", "Личные встречи", "physical"),
     ("Copywriter", "No AI content please", "ИИ"), ("Копірайтер", "Не приймаємо тексти, написані ШІ", "ИИ"),
+    ("Чат-менеджер", "Підтримка діалогів у dating-компанії", "dating"),
+    ("Оператор чату", "Вміє підтримати чат навіть з мовчазним співрозмовником", "dating"),
     ("Бухгалтер", "Ведение учёта", "категория")])
 def test_rejected(title, desc, why):
     assert why in p.rejection_reason(vac(title, desc), CFG)
@@ -150,3 +152,30 @@ def test_bad_key_falls_back_to_rules(api, tmp_path, monkeypatch):
     ("Writer", "We raised $50 million", "")])
 def test_find_budget(title, desc, budget):
     assert p.find_budget(vac(title, desc)) == budget
+
+
+def test_telegram_hashtags_labels_and_paging():
+    def post(n, text):
+        return (f'<div class="tgme_widget_message" data-post="c/{n}"><div class="tgme_widget_message_text">{text}</div>'
+                '<time datetime="2099-01-01T10:00:00+00:00"></time></div>')
+    pages = {None: post(9, "✓ АКТУАЛЬНО · Boosta<br>Оператор чату підтримки<br>Формат: віддалено, вимоги: уважність, "
+                           "грамотність<br>#операторколлцентру"),
+             "9": post(1, "Віддалено<br>Копірайтер у блог<br>Шукаємо автора статей, оплата за статтю, пишіть нам")}
+
+    class Http:
+        def soup(self, url, params=None): return p.BeautifulSoup(pages[(params or {}).get("before")], "lxml")
+    found = list(p.fetch_telegram(Http(), {"channels": ["c"], "pages": 5}))
+    assert [v.title for v in found] == ["Оператор чату підтримки", "Копірайтер у блог"]
+    assert [p.rejection_reason(v, CFG) for v in found] == [None, None]
+
+
+def test_open_result_falls_back_to_last_table(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(p.sys, "platform", "linux")
+    monkeypatch.setattr(p.subprocess, "run", lambda cmd, check: opened.append(cmd))
+    p.open_result([], tmp_path)
+    assert not opened
+    for day in ("01", "02"):
+        (tmp_path / f"vacancies_2026-01-{day}_10-00-00.xlsx").touch()
+    p.open_result([], tmp_path)
+    assert opened == [["xdg-open", str(tmp_path / "vacancies_2026-01-02_10-00-00.xlsx")]]

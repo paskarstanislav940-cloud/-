@@ -15,6 +15,7 @@ import os
 import random
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -251,11 +252,24 @@ def fetch_workua(http: Http, cfg: dict) -> Iterable[Vacancy]:
                               remote=True, needs_details=True)
 
 
+# Служебные строки каналов вместо названия: «Віддалено», «✓ АКТУАЛЬНО · Компания».
+LABEL_LINE_RE = re.compile(r"\W*(?:віддалено|удал[её]нно|онлайн|remote|за домовленістю|по договор[её]нности)\W*$|"
+                           r"\W*(?:актуально|перевірено|свіжа вакансія|нова вакансія)\b", re.I)
+
+
 def fetch_telegram(http: Http, cfg: dict) -> Iterable[Vacancy]:
     for channel in cfg.get("channels", []):
         name = channel.strip().lstrip("@").rsplit("/", 1)[-1]
         try:
-            posts = http.soup(f"https://t.me/s/{name}").select("div.tgme_widget_message[data-post]")
+            posts, before = [], None
+            for _ in range(max(1, cfg.get("pages", 1))):  # на странице около 20 постов, листаем вглубь
+                batch = http.soup(f"https://t.me/s/{name}", params={"before": before} if before else None
+                                  ).select("div.tgme_widget_message[data-post]")
+                posts += batch
+                number = batch[0]["data-post"].rsplit("/", 1)[-1] if batch else ""
+                if not number.isdigit() or int(number) <= 1 or number == before:
+                    break
+                before = number
         except (requests.RequestException, SourceBlocked) as exc:
             log.warning("Telegram @%s: %s", name, exc)
             continue
@@ -269,7 +283,7 @@ def fetch_telegram(http: Http, cfg: dict) -> Iterable[Vacancy]:
             stamp = post.select_one("time[datetime]")
             # Строки только из хэштегов, ссылок и эмодзи в название не годятся.
             title = next((ln for ln in text.split("\n")
-                          if len(re.findall(r"[^\W\d_]", re.sub(r"#\w+|https?://\S+", "", ln))) >= 5), text)
+                          if not LABEL_LINE_RE.match(ln) and len(re.findall(r"[^\W\d_]", re.sub(r"#\w+|https?://\S+", "", ln))) >= 5), text)
             yield Vacancy(title=title[:120], url=f"https://t.me/{post['data-post']}",
                           source=f"Telegram @{name}", description=text, company=f"@{name}",
                           published=parse_date(stamp["datetime"]) if stamp else None)
@@ -442,15 +456,20 @@ EXCLUDE = {
         r"\bгібридн\w+ (?:формат|графік|робот)\w*|"
         r"\bon-?site (?:work|role|position|job|only|required)|\bin[- ]office\b|\bwork from (?:our|the) office|"
         r"\bhybrid (?:role|work|position|schedule|remote)|\bdays? (?:a|per) week in (?:the|our) office", re.I),
+    # Операторы дейтинг-чатов пишут людям от чужого имени; вебкам и «модели» туда же.
+    "dating": re.compile(
+        r"\bdating\b|дейтинг\w*|only ?fans|веб-?кам\w*|webcam|знайомств\w*|(?:сайт|служб|агентств)\w* знакомств|"
+        r"\bмодел\w+ (?:в|у|нового) |менеджер\w* листування|мовчазн\w+ співрозмовник|молчалив\w+ собеседник|"
+        r"чат[- ]?(?:модел|оператор\w* (?:на )?18)", re.I),
     "physical": re.compile(
         r"\bкурьер\w*|\bкур['’]?єр\w*|\bкладовщик\w*|\bкомірник\w*|\bгрузчик\w*|\bвантажник\w*|\bводитель\b|\bводій\b|"
         r"выезд\w* (?:к|на)|виїзд\w* (?:до|на)|личн\w+ (?:встреч|присутств)\w*|особист\w+ (?:зустріч|присутн)\w*|"
         r"\bwarehouse (?:worker|associate)|\bdelivery driver|in[- ]person (?:meeting|attendance|work)\w*|"
         r"must be located within", re.I),
 }
-REMOTE_RE = re.compile(r"удал[её]н|віддален|дистанц|remote|work from home|\bwfh\b|из дома|з дому|"
+REMOTE_RE = re.compile(r"удал[её]н|віддален|дистанц|на дому|remote|work from home|\bwfh\b|из дома|з дому|"
                        r"фриланс|фріланс|freelance|проектн\w+ (?:работ|робот)", re.I)
-VACANCY_RE = re.compile(r"ваканси|вакансі|ищ(?:у|ем)|шука(?:ю|ємо|єм)|нужен|нужна|нужны|требу[ею]тся|потріб|"
+VACANCY_RE = re.compile(r"ваканси|вакансі|ищ(?:у|ем)|шука(?:ю|є|ємо|єм)\b|вимоги|требования|обов.?язки|обязанности|відгукн|отклик|нужен|нужна|нужны|требу[ею]тся|потріб|"
                         r"оплат|зарплат|зп\b|бюджет|ставк|hiring|looking for|salary|budget|apply|vacancy", re.I)
 SEEKER_RE = re.compile(r"#(?:резюме|ищуработу|шукаюроботу|помогу|cv)\b|ищу работу|шукаю роботу|"
                        r"\bя[ ,-]+(?:[\w-]+ )?(?:[\w-]+-)?(?:специалист|копирайтер|дизайнер|разработчик)|ищу (?:проект|заказ)|"
@@ -483,6 +502,12 @@ def categories_of(text: str) -> list[str]:
     return [name for name, rx in CATEGORY_RE.items() if rx.search(text)]
 
 
+def vacancy_categories(v: Vacancy) -> list[str]:
+    """Решает название: в длинном описании слово вроде «автоматизация» ни о чём не говорит.
+    В Telegram названий нет, поэтому смотрим начало поста."""
+    return categories_of(v.title) or (categories_of(v.description[:400]) if v.source.startswith("Telegram") else [])
+
+
 def rejection_reason(v: Vacancy, cfg: dict) -> str | None:
     """Причина отсева или None, если вакансию стоит оценивать."""
     if not v.title or not v.url.startswith("http"):
@@ -494,7 +519,9 @@ def rejection_reason(v: Vacancy, cfg: dict) -> str | None:
         return "другой язык"
     if v.source.startswith("Telegram") and (SEEKER_RE.search(v.text) or not VACANCY_RE.search(v.text)):
         return "не вакансия"
-    text = OPTIONAL_OFFICE_RE.sub(" ", NEGATED_RE.sub(" ", v.text))
+    # Хэштеги каналы ставят автоматически (#операторколлцентру у чат-оператора), им не верим.
+    text = re.sub(r"#\w+", " ", v.text)
+    text = OPTIONAL_OFFICE_RE.sub(" ", NEGATED_RE.sub(" ", text))
     for name in cfg.get("exclude", []):
         if name not in EXCLUDE:
             raise SystemExit(f"config.yaml: неизвестное исключение '{name}'. "
@@ -509,8 +536,7 @@ def rejection_reason(v: Vacancy, cfg: dict) -> str | None:
         return "заказчик запрещает ИИ"
     if not v.remote and not REMOTE_RE.search(v.text):
         return "нет признаков удалёнки"
-    # У длинных описаний случайное слово в тексте ни о чём не говорит, решает название.
-    if not categories_of(v.title) and not (v.source.startswith("Telegram") and categories_of(v.text)):
+    if not vacancy_categories(v):
         return "не наша категория"
     return None
 
@@ -620,13 +646,13 @@ HOW = {"RU": "Сначала уточню требования, затем по�
 
 def rule_score(v: Vacancy, profile: dict) -> Assessment:
     """Запасная оценка без Claude API: база категории минус штрафы плюс бонусы."""
-    found = categories_of(v.title) or categories_of(v.text)
+    found = vacancy_categories(v)
     if not found:
         return Assessment(ai_fit_score=0, what_claude_does="", what_i_do="", proposal_draft="")
     _, score, claude_does, i_do = min((CATEGORIES[c] for c in found), key=lambda c: c[1])
     text = NEGATED_RE.sub(" ", v.text)
     score -= sum(p for rx, p in PENALTIES if re.search(rx, text, re.I))
-    if re.search(r"\b(?:senior|lead|head|architect|principal)\b|руководител|керівник|тимлид|тімлід", v.title, re.I):
+    if re.search(r"\b(?:senior|lead|head|architect|principal|devops|sre)\b|administrator|адміністратор|администратор|руководител|керівник|тимлид|тімлід", v.title, re.I):
         score -= 20
     score += sum(b for rx, b in BONUSES if re.search(rx, text, re.I))
     if len(v.description) < 200:
@@ -859,6 +885,25 @@ def run(cfg: dict, *, only: list[str] | None = None, no_ai: bool = False,
         store.close()
 
 
+def open_result(files: list[Path], out_dir: Path) -> None:
+    """Открывает новую таблицу, а если новых вакансий нет, то последнюю из прошлых."""
+    tables = [f for f in files if f.suffix == ".xlsx"] or files
+    if not tables:
+        tables = sorted(out_dir.glob("vacancies_*.xlsx"))[-1:]
+        if not tables:
+            log.info("Подходящих вакансий пока нет, открывать нечего")
+            return
+        log.info("Новых вакансий нет, открываю прошлую таблицу")
+    path = str(tables[0])
+    try:
+        if sys.platform == "win32":
+            os.startfile(path)
+        else:
+            subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", path], check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        log.warning("Не удалось открыть таблицу (%s). Откройте её сами: %s", exc, path)
+
+
 def setup_logging(verbose: bool) -> None:
     for stream in (sys.stdout, sys.stderr):  # консоль Windows не всегда в UTF-8
         if hasattr(stream, "reconfigure"):
@@ -881,6 +926,7 @@ def main() -> int:
                     help="проверить только этот источник (можно повторять)")
     ap.add_argument("--no-ai", action="store_true", help="оценка по правилам, без Claude API (бесплатно)")
     ap.add_argument("--reset", action="store_true", help="забыть просмотренные вакансии")
+    ap.add_argument("--open", action="store_true", help="открыть таблицу после запуска")
     ap.add_argument("--verbose", action="store_true", help="показывать причину отсева каждой вакансии")
     args = ap.parse_args()
     setup_logging(args.verbose)
@@ -894,7 +940,9 @@ def main() -> int:
         (BASE_DIR / "data" / "seen.sqlite").unlink(missing_ok=True)
         log.info("История просмотренных очищена")
     try:
-        run(cfg, only=args.source, no_ai=args.no_ai)
+        files = run(cfg, only=args.source, no_ai=args.no_ai)
+        if args.open:
+            open_result(files, BASE_DIR / "output")
     except KeyboardInterrupt:
         log.warning("Остановлено")
         return 130

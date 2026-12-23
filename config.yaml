@@ -9,8 +9,9 @@ languages: [RU, UA, EN]
 max_age_days: 14      # не брать объявления старше N дней (если дата известна)
 min_score: 60         # всё, что ниже, считается SKIP и не попадает в таблицу
 
-# Исключается сразу, до оценки. Доступно: voice_calls, office, physical
-exclude: [voice_calls, office, physical]
+# Исключается сразу, до оценки. Доступно: voice_calls, office, physical,
+# dating (операторы дейтинг-чатов, вебкам: там переписываются от чужого имени)
+exclude: [voice_calls, office, physical, dating]
 # Свои стоп-слова (регистр не важен), например: ["казино", "18+"]
 exclude_words: []
 
@@ -50,7 +51,18 @@ sources:
 
   telegram:           # публичные каналы, имя без @
     enabled: true
-    channels: [work_editor, textodromo, freelancetaverna, pythonrabota]
+    pages: 3          # сколько страниц истории смотреть (около 20 постов на странице)
+    channels:
+      # украинские
+      - robotaua_now_remote   # только удалёнка от robota.ua
+      - robota_remote_ua      # удалёнка
+      - jobforukrainians      # разное, часть удалённо
+      - dou_jobs              # IT от DOU
+      # русскоязычные
+      - work_editor
+      - textodromo
+      - freelancetaverna
+      - pythonrabota
 
   weworkremotely:
     enabled: true
