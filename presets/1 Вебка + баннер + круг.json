@@ -1,0 +1,77 @@
+{
+  "layout": {
+    "top": 760,
+    "mid": 360,
+    "cam": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 1.0,
+      "h": 1.0,
+      "zoom": 1.0,
+      "fit": "cover"
+    },
+    "middle": {
+      "enabled": true,
+      "mode": "question",
+      "bg": "#000000",
+      "image": null,
+      "image_fit": "contain",
+      "scale": 1.0,
+      "offset_y": 0,
+      "question": {
+        "caption": "",
+        "nick": "viewer_nick",
+        "text": "Текст вопроса из чата",
+        "font": "Golos",
+        "size": 52,
+        "auto_fit": true,
+        "align": "left",
+        "nick_color": "#f2b84b",
+        "text_color": "#ffffff",
+        "card_color": "#18191b",
+        "card_opacity": 1.0,
+        "radius": 28,
+        "width": 960,
+        "padding": 44
+      }
+    },
+    "bottom": {
+      "mode": "viz",
+      "bg": "solid",
+      "bg1": "#000000",
+      "bg2": "#20242a",
+      "image": null,
+      "viz": {
+        "shape": "circle",
+        "bars": 96,
+        "color1": "#ffffff",
+        "color2": "#ff5a36",
+        "thickness": 0.55,
+        "sensitivity": 1.0,
+        "smoothing": 0.35,
+        "cx": 0.5,
+        "cy": 0.5,
+        "size": 0.88,
+        "height": 0.6,
+        "inner": 0.5,
+        "mirror": true
+      },
+      "crop": {
+        "x": 0.2,
+        "y": 0.0,
+        "w": 0.6,
+        "h": 1.0,
+        "zoom": 1.0,
+        "fit": "cover"
+      }
+    }
+  },
+  "export": {
+    "fps": 30,
+    "encoder": "libx264",
+    "quality": 19,
+    "speed": "veryfast",
+    "loudnorm": true,
+    "lufs": -14.0
+  }
+}

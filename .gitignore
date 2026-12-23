@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+cache/
+bin/
+uploads/*
+banners/*
+outputs/*
+!uploads/.gitkeep
+!banners/.gitkeep
+!outputs/.gitkeep
