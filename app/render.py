@@ -50,7 +50,7 @@ class Plan:
     """Всё, что нужно для одного отрезка: слои, граф фильтров и генератор кадров."""
 
     def __init__(self, src: Path, meta: dict, lay: Layout, start: float, dur: float,
-                 fps: int, tmp: Path, ref: tuple[float, float] | None = None):
+                 fps: int, tmp: Path, ref: tuple[float, float] | None = None, loop_at: float = 0.0):
         self.start, self.dur, self.fps = start, dur, fps
         base = graphics.base_layer(lay)
         base_file = tmp / "base.png"
@@ -60,7 +60,7 @@ class Plan:
         bottom_y, bottom_h = lay.top + lay.mid, lay.bottom_h
         use_video = lay.bottom.mode == "video" and bottom_h > 0
         g = [f"[1:v]{_to_yuv('yuv420p')},loop=loop=-1:size=1:start=0,setpts=N/({fps}*TB),fps={fps}[base]"]
-        blocks = [(lay.cam, 0, lay.top)]
+        blocks = [(lay.cam, lay.pad_top, lay.top - lay.pad_top)]
         if use_video:
             blocks.append((lay.bottom.crop, bottom_y, bottom_h))
         g.append(f"[0:v:0]fps={fps}" + (",split=2[s0][s1]" if use_video else "[s0]"))
@@ -72,6 +72,17 @@ class Plan:
                      f"setsar=1,format=yuv420p[v{i}]")
             g.append(f"[{last}][v{i}]overlay={dx}:{by + dy}:eof_action=repeat[c{i}]")
             last = f"c{i}"
+
+        if lay.bottom.mode == "loop" and lay.bottom.loop and bottom_h > 1:
+            loop, lm = require_meta(lay.bottom.loop)
+            self.inputs += ["-stream_loop", "-1", "-ss", f"{loop_at % lm['duration']:.3f}", "-i", str(loop)]
+            (x, y, w, h), _ = resolve_crop(Crop(), lm["width"], lm["height"], CANVAS_W, bottom_h)
+            g.append(f"[{n_inputs}:v:0]fps={fps},crop={w}:{h}:{x}:{y},scale={CANVAS_W}:{bottom_h}:flags=lanczos:"
+                     f"in_color_matrix={lm['matrix']}:out_color_matrix=bt709:out_range=tv,"
+                     f"setsar=1,format=yuv420p[loop]")
+            g.append(f"[{last}][loop]overlay=0:{bottom_y}:eof_action=repeat[cl]")
+            last = "cl"
+            n_inputs += 1
 
         self.renderer = None
         if lay.bottom.mode == "viz" and bottom_h > 1:
@@ -118,7 +129,8 @@ def still(req) -> bytes:
     with tempfile.TemporaryDirectory(dir=CACHE) as d:
         tmp = Path(d)
         ref = (req.start, max(req.end, req.start + 0.5))
-        plan = Plan(path, meta, req.layout, t, 1 / fps + 0.05, fps, tmp)
+        plan = Plan(path, meta, req.layout, t, 1 / fps + 0.05, fps, tmp,
+                    loop_at=max(0.0, t - req.start))
         if plan.renderer and meta["has_audio"]:
             viz = req.layout.bottom.viz
             a = min(ref[0], t - warm)
@@ -129,7 +141,8 @@ def still(req) -> bytes:
             plan.levels = lv[min(len(lv) - 1, int((t - a) * fps))][None]
         feed = plan.feed()
         cmd = [tool("ffmpeg"), "-v", "error", "-y", *plan.inputs,
-               "-filter_complex", ";".join(plan.graph), "-map", f"[{plan.last}]",
+               "-filter_complex", ";".join(plan.graph + [
+                   f"[{plan.last}]scale=in_color_matrix=bt709:in_range=tv,format=rgb24[png]"]), "-map", "[png]",
                "-frames:v", "1", "-update", "1", str(tmp / "out.png")]
         out = subprocess.run(cmd, input=next(iter(feed)) if feed else b"", capture_output=True)
         if out.returncode or not (tmp / "out.png").is_file():

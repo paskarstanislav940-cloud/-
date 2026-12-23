@@ -1,6 +1,7 @@
 {
   "layout": {
-    "top": 760,
+    "top": 770,
+    "pad_top": 0,
     "mid": 0,
     "cam": {
       "x": 0.0,
@@ -17,26 +18,28 @@
       "image": null,
       "image_fit": "contain",
       "scale": 1.0,
-      "offset_y": 0,
+      "offset_y": -68,
       "question": {
+        "style": "title",
         "caption": "",
-        "nick": "viewer_nick",
-        "text": "Текст вопроса из чата",
-        "font": "Golos",
-        "size": 52,
+        "nick": "ПЕРВАЯ СТРОКА",
+        "text": "ВТОРАЯ СТРОКА",
+        "font": "Rubik",
+        "size": 82,
         "auto_fit": true,
-        "align": "left",
-        "nick_color": "#f2b84b",
+        "align": "center",
+        "nick_color": "#c04bff",
         "text_color": "#ffffff",
         "card_color": "#18191b",
         "card_opacity": 1.0,
         "radius": 28,
-        "width": 960,
+        "width": 1040,
         "padding": 44
       }
     },
     "bottom": {
       "mode": "video",
+      "loop": null,
       "bg": "solid",
       "bg1": "#000000",
       "bg2": "#20242a",

@@ -221,6 +221,8 @@ def frame(req: FrameRequest):
 @app.post("/api/render")
 def start_render(req: RenderRequest):
     media.require_meta(req.source)
+    if req.layout.bottom.mode == "loop" and req.layout.bottom.loop:
+        media.require_meta(req.layout.bottom.loop)
     known = set(banners())
     for seg in req.segments:
         if seg.override and seg.override.image and seg.override.image not in known:

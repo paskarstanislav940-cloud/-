@@ -113,8 +113,8 @@ def _width(pieces: list[str], font: ImageFont.FreeTypeFont) -> float:
     return sum(font.size * 1.12 if emo else font.getlength(s) for s, emo in _runs(pieces))
 
 
-def wrap(text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[list[str]]:
-    """Перенос по словам; слово длиннее строки режется по символам."""
+def wrap(text: str, font: ImageFont.FreeTypeFont, max_w: float, first: float = 0) -> list[list[str]]:
+    """Перенос по словам; длинное слово режется по символам. first — отступ первой строки."""
     lines: list[list[str]] = []
     for para in text.replace("\r", "").split("\n"):
         line: list[str] = []
@@ -123,10 +123,11 @@ def wrap(text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[list[str
             if not w:
                 continue
             trial = line + [" "] + w if line else w
-            if _width(trial, font) <= max_w:
+            room = max_w if lines else max_w - first
+            if _width(trial, font) <= room:
                 line = trial
                 continue
-            if line:
+            if line or (first and not lines):
                 lines.append(line)
             line = []
             for ch in w:
@@ -140,7 +141,7 @@ def wrap(text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[list[str
     return lines
 
 
-def _draw_line(img: Image.Image, x: float, y: float, pieces: list[str], font, color: str) -> None:
+def _draw_line(img: Image.Image, x: float, y: float, pieces: list[str], font, color: str, stroke: int = 0) -> None:
     draw = ImageDraw.Draw(img)
     ascent, _ = font.getmetrics()
     for s, emo in _runs(pieces):
@@ -150,12 +151,70 @@ def _draw_line(img: Image.Image, x: float, y: float, pieces: list[str], font, co
                 img.alpha_composite(pic, (int(x + font.size * 0.05), int(y + ascent - font.size * 0.88)))
             x += font.size * 1.12
         else:
-            draw.text((x, y), s, font=font, fill=color)
+            draw.text((x, y), s, font=font, fill=color, stroke_width=stroke, stroke_fill="#000000")
             x += font.getlength(s)
+
+
+def _shrink(q: Question, max_h: int | None, draw) -> Image.Image:
+    """Уменьшает кегль, пока draw(кегль) не влезет в max_h."""
+    size = q.size
+    while True:
+        img = draw(size)
+        if not (q.auto_fit and max_h and img.height > max_h and size > 20):
+            return img
+        size -= 2
+
+
+def chat_line(q: Question, size: int) -> Image.Image:
+    """Строка как в чате Twitch: «ник: текст», ник жирный и цветной."""
+    fam = fonts_for(q.font)
+    font, bold = _font(fam["text"], size), _font(fam["bold"], size)
+    pad = min(q.padding, q.width // 4)
+    inner, step = q.width - 2 * pad, round(size * 1.4)
+    nick = wrap(q.nick, bold, inner)
+    colon = [":"] if nick else []
+    indent = _width((nick[-1] if nick else []) + colon + [" "], bold) if nick else 0
+    lines = wrap(q.text, font, inner, indent)
+    rows = max(1, len(nick) + len(lines) - (1 if nick and lines else 0))
+    img = Image.new("RGBA", (q.width, rows * step + 2 * pad), (0, 0, 0, 0))
+    img.paste(ImageColor.getrgb(q.card_color) + (255,), (0, 0), _card_mask(q, img.height))
+    y = pad + (step - sum(font.getmetrics())) / 2
+    for i, ln in enumerate(nick):
+        _draw_line(img, pad, y + i * step, ln, bold, q.nick_color)
+    y += max(0, len(nick) - 1) * step
+    if nick:
+        _draw_line(img, pad + _width(nick[-1], bold), y, colon, font, q.text_color)
+    for i, ln in enumerate(lines):
+        _draw_line(img, pad + (indent if i == 0 else 0), y + i * step, ln, font, q.text_color)
+    return img
+
+
+def title(q: Question, size: int) -> Image.Image:
+    """Заголовок без плашки: первая часть цветом ника, вторая — цветом текста, чёрная обводка."""
+    font = _font(fonts_for(q.font)["bold"], size)
+    stroke, step = max(2, round(size * 0.1)), round(size * 1.08)
+    inner = q.width - 2 * stroke
+    rows = [(ln, c) for s, c in ((q.nick, q.nick_color), (q.text, q.text_color)) for ln in wrap(s, font, inner)]
+    img = Image.new("RGBA", (q.width, max(1, len(rows)) * step + 2 * stroke + round(size * 0.2)))
+    for i, (ln, color) in enumerate(rows):
+        x = stroke if q.align == "left" else stroke + (inner - _width(ln, font)) / 2
+        _draw_line(img, x, stroke + i * step, ln, font, color, stroke)
+    return img
+
+
+def _card_mask(q: Question, height: int) -> Image.Image:
+    # Скругление рисуем вчетверо крупнее: у ImageDraw нет сглаживания
+    k = 4
+    mask = Image.new("L", (q.width * k, height * k))
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, q.width * k - 1, height * k - 1), q.radius * k, fill=round(q.card_opacity * 255))
+    return mask.resize((q.width, height), Image.LANCZOS)
 
 
 def question_card(q: Question, max_h: int | None) -> Image.Image:
     """Плашка; при auto_fit кегль уменьшается, пока она не влезет в max_h."""
+    if q.style != "card":
+        return _shrink(q, max_h, lambda s: (chat_line if q.style == "chat" else title)(q, s))
     fam = fonts_for(q.font)
     size = q.size
     while True:
@@ -180,13 +239,8 @@ def question_card(q: Question, max_h: int | None) -> Image.Image:
         if not (q.auto_fit and max_h and height > max_h and size > 20):
             break
         size -= 2
-    # Скругление рисуем вчетверо крупнее: у ImageDraw нет сглаживания
-    k = 4
     height = max(height, 4)
-    mask = Image.new("L", (q.width * k, height * k))
-    ImageDraw.Draw(mask).rounded_rectangle(
-        (0, 0, q.width * k - 1, height * k - 1), q.radius * k, fill=round(q.card_opacity * 255))
-    mask = mask.resize((q.width, height), Image.LANCZOS)
+    mask = _card_mask(q, height)
     img = Image.new("RGBA", (q.width, height), ImageColor.getrgb(q.card_color) + (0,))
     img.putalpha(mask)
     y = pad

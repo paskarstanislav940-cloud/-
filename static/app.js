@@ -4,10 +4,10 @@ import { el, get, renderPanel, TABS } from './panel.js';
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const enc = encodeURIComponent;
-const video = $('video');
+const video = $('video'), loop = $('loop');
 
 const S = { layout: null, export: null };       // макет — то, что уходит в пресет
-let info, banners = [], meta = null, tab = 'Кадр';
+let info, banners = [], sources = [], meta = null, tab = 'Кадр';
 let tIn = 0, tOut = 0, view = [0, 1], segments = [], selected = -1;
 let layers = { base: null, mid: null }, levels = null, jobs = [], logJob = null, logPos = 0, preset = '';
 
@@ -122,14 +122,15 @@ const store = debounce(() => {
 }, 300);
 function changed(path = '') {
   $('still').hidden = true;
-  if (/^layout\.(top|mid)$/.test(path)) {
+  if (/^layout\.(top|mid|pad_top)$/.test(path)) {
     S.layout.top = Math.round(S.layout.top / 2) * 2;
     S.layout.mid = clamp(Math.round(S.layout.mid / 2) * 2, 0, H - S.layout.top);
+    S.layout.pad_top = clamp(Math.round(S.layout.pad_top / 2) * 2, 0, S.layout.top - 64);
     if ($('lock').checked) { refit('cam'); refit('bottom'); }
     syncPanel();
   }
   if (/\.fit$/.test(path) || !path) placeCrops();
-  store(); refreshLayers(); refreshLevels(); placeSplits(); placeCrops();
+  loadLoop(); store(); refreshLayers(); refreshLevels(); placeSplits(); placeCrops();
 }
 function syncPanel() {  // обновить числа без пересборки, чтобы не терять фокус
   for (const n of $('panel').querySelectorAll('[data-path]')) {
@@ -147,7 +148,43 @@ const ctx = {
     await loadBanners(); changed();
   }),
   cropUI,
+  sources: () => sources,
+  setLoop: guard(async name => {
+    if (name) await ensureReady(name);
+    S.layout.bottom.loop = name || null;
+    panel(); changed();
+  }),
+  uploadLoop: () => pickFile('video/*,.mkv', guard(async f => {
+    const name = await sendVideo(f);
+    await loadSources(); await ctx.setLoop(name);
+  })),
 };
+let loopName = null;
+function loadLoop() {
+  const n = S.layout.bottom.mode === 'loop' ? S.layout.bottom.loop : null;
+  if (n === loopName) return;
+  loopName = n;
+  if (n) loop.src = `/api/sources/${enc(n)}/media`; else { loop.removeAttribute('src'); loop.load(); }
+}
+loop.onloadedmetadata = () => syncLoop();
+loop.onerror = () => { if (loopName) toast(`Ролик «${loopName}» не найден или не подготовлен. Выберите его заново на вкладке «Низ»`, true); };
+function syncLoop() {  // в готовом видео ролик стартует вместе с отрезком
+  if (!loopName || !loop.duration) return;
+  const want = Math.max(0, video.currentTime - tIn) % loop.duration, d = Math.abs(loop.currentTime - want);
+  if (Math.min(d, loop.duration - d) > .3 && !loop.seeking) loop.currentTime = want;
+  if (video.paused !== loop.paused) video.paused ? loop.pause() : loop.play().catch(() => {});
+}
+async function ensureReady(name) {
+  if ((await api('sources')).find(s => s.name === name)?.ready) return;
+  const { id } = await api(`sources/${enc(name)}/prepare`, { method: 'POST' });
+  toast('Готовлю ролик…'); poll();
+  for (;;) {
+    const j = (await api('jobs')).find(x => x.id === id);
+    if (!j || j.status === 'done') return;
+    if (j.status === 'error' || j.status === 'cancelled') throw new Error(j.error || 'Подготовка отменена');
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
 function panel() {
   $('tabs').replaceChildren(...Object.keys(TABS).map(t => el('button', { textContent: t, className: t === tab ? 'on' : '', onclick: () => { tab = t; panel(); } })));
   renderPanel($('panel'), tab, ctx);
@@ -155,7 +192,7 @@ function panel() {
 
 // ---------- кроп
 const cropObj = which => which === 'cam' ? S.layout.cam : S.layout.bottom.crop;
-const blockAspect = which => W / Math.max(2, which === 'cam' ? S.layout.top : H - S.layout.top - S.layout.mid);
+const blockAspect = which => W / Math.max(2, which === 'cam' ? S.layout.top - S.layout.pad_top : H - S.layout.top - S.layout.mid);
 function refit(which) {
   if (!meta) return;
   const c = cropObj(which), asp = blockAspect(which) * meta.height / meta.width;  // в долях кадра
@@ -450,6 +487,7 @@ $('render').onclick = guard(async () => {
 // ---------- исходники
 async function loadSources(select) {
   const list = await api('sources');
+  sources = list.map(s => s.name);
   const cur = select ?? meta?.name ?? '';
   $('source').replaceChildren(el('option', { value: '', textContent: list.length ? '— выберите файл —' : '— папка uploads пуста —' }),
     ...list.map(s => el('option', { value: s.name, textContent: s.name + (s.duration ? `  ${tc(s.duration).slice(0, -3)}` : ''), selected: s.name === cur })));
@@ -487,11 +525,11 @@ $('srcDelete').onclick = guard(async () => {
 function pickFile(accept, cb) { const i = el('input', { type: 'file', accept }); i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }
 $('srcUpload').onclick = () => $('srcFile').click();
 $('srcFile').onchange = e => { if (e.target.files[0]) uploadVideo(e.target.files[0]); e.target.value = ''; };
-const uploadVideo = guard(async file => {
+async function sendVideo(file) {
   const btn = $('srcUpload');
   btn.disabled = true;
   try {
-    const name = await new Promise((ok, bad) => {  // XHR: у fetch нет прогресса отправки
+    return await new Promise((ok, bad) => {  // XHR: у fetch нет прогресса отправки
       const x = new XMLHttpRequest();
       x.open('PUT', '/api/sources?name=' + enc(file.name));
       x.upload.onprogress = e => { btn.textContent = `Загрузка ${Math.floor(e.loaded / e.total * 100)}%`; };
@@ -499,9 +537,9 @@ const uploadVideo = guard(async file => {
       x.onerror = () => bad(new Error('Загрузка прервалась'));
       x.send(file);
     });
-    await loadSources(name); await openSource(name);
   } finally { btn.disabled = false; btn.textContent = 'Загрузить файл'; }
-});
+}
+const uploadVideo = guard(async file => { const name = await sendVideo(file); await loadSources(name); await openSource(name); });
 $('dl').onsubmit = guard(async e => {
   e.preventDefault();
   const start = parseTc($('dlFrom').value), end = parseTc($('dlTo').value);
@@ -645,11 +683,12 @@ dlg.onclose = () => dlg.querySelector('video').removeAttribute('src');
 dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
 
 // ---------- запуск
-function loop() {
-  if ($('still').hidden) drawFrame($('canvas').getContext('2d'), effective(), { video, ...layers, levels: levelsNow() });
+function tick() {
+  syncLoop();
+  if ($('still').hidden) drawFrame($('canvas').getContext('2d'), effective(), { video, loop, ...layers, levels: levelsNow() });
   $('now').textContent = tc(video.currentTime);
   drawTimeline();
-  requestAnimationFrame(loop);
+  requestAnimationFrame(tick);
 }
 guard(async () => {
   info = await api('info');
@@ -665,5 +704,5 @@ guard(async () => {
   initCrop('cropCam', 'cam'); initCrop('cropBottom', 'bottom');
   await loadBanners(); await loadSources(); await loadPresets(); await loadOutputs();
   new ResizeObserver(fitStage).observe($('stage')); new ResizeObserver(fitStage).observe($('viewer')); fitStage();
-  changed(); poll(); requestAnimationFrame(loop);
+  changed(); poll(); requestAnimationFrame(tick);
 })();

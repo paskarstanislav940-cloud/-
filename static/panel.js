@@ -13,6 +13,7 @@ export const set = (o, path, v) => {
 const viz = s => s.layout.bottom.mode === 'viz';
 const shape = (...a) => s => viz(s) && a.includes(s.layout.bottom.viz.shape);
 const question = s => s.layout.middle.enabled && s.layout.middle.mode === 'question';
+const styled = (...a) => s => question(s) && a.includes(s.layout.middle.question.style);
 const image = s => s.layout.middle.enabled && s.layout.middle.mode === 'image';
 const on = s => s.layout.middle.enabled;
 const V = 'layout.bottom.viz.', Q = 'layout.middle.question.', M = 'layout.middle.', B = 'layout.bottom.';
@@ -22,6 +23,7 @@ export const TABS = {
   'Кадр': [
     ['head', 'Высота блоков'],
     ['range', 'Верх, px', 'layout.top', 200, 1920, 2],
+    ['range', 'Отступ сверху', 'layout.pad_top', 0, 600, 2],
     ['range', 'Середина, px', 'layout.mid', 0, 1000, 2],
     ['note', 'Границы блоков можно тянуть прямо на макете. Середина 0 — баннер ляжет поверх стыка верха и низа.'],
     ['head', 'Верхний блок: кроп'],
@@ -38,25 +40,29 @@ export const TABS = {
     ['range', 'Сдвиг по Y', M + 'offset_y', -900, 900, 2, on],
     ['color', 'Подложка', M + 'bg', on],
     ['head', 'Текст', question],
-    ['text', 'Надпись', Q + 'caption', 80, question],
-    ['text', 'Ник', Q + 'nick', 60, question],
+    ['choice', 'Стиль', Q + 'style', [['card', 'Плашка'], ['chat', 'Чат'], ['title', 'Заголовок']], question],
+    ['text', 'Надпись', Q + 'caption', 80, styled('card')],
+    ['text', 'Ник / 1-я строка', Q + 'nick', 60, question],
     ['area', 'Сообщение', Q + 'text', 600, question],
     ['head', 'Шрифт', question],
     ['fonts', Q + 'font', question],
     ['range', 'Кегль', Q + 'size', 20, 140, 1, question],
     ['check', 'Автокегль', Q + 'auto_fit', question],
-    ['choice', 'Выключка', Q + 'align', [['left', 'Влево'], ['center', 'По центру']], question],
-    ['head', 'Плашка', question],
+    ['choice', 'Выключка', Q + 'align', [['left', 'Влево'], ['center', 'По центру']], styled('card', 'title')],
+    ['head', 'Цвета и плашка', question],
     ['color', 'Ник', Q + 'nick_color', question],
     ['color', 'Текст', Q + 'text_color', question],
-    ['color', 'Фон', Q + 'card_color', question],
-    ['range', 'Непрозрачность', Q + 'card_opacity', 0, 1, .01, question],
+    ['color', 'Фон', Q + 'card_color', styled('card', 'chat')],
+    ['range', 'Непрозрачность', Q + 'card_opacity', 0, 1, .01, styled('card', 'chat')],
     ['range', 'Ширина', Q + 'width', 300, 1080, 2, question],
-    ['range', 'Отступы', Q + 'padding', 0, 140, 1, question],
-    ['range', 'Скругление', Q + 'radius', 0, 120, 1, question],
+    ['range', 'Отступы', Q + 'padding', 0, 140, 1, styled('card', 'chat')],
+    ['range', 'Скругление', Q + 'radius', 0, 120, 1, styled('card', 'chat')],
   ],
   'Низ': [
-    ['choice', 'Содержимое', B + 'mode', [['viz', 'Эквалайзер'], ['video', 'Видео'], ['image', 'Картинка']]],
+    ['choice', 'Содержимое', B + 'mode', [['viz', 'Звук'], ['video', 'Игра'], ['loop', 'Ролик'], ['image', 'Фото']]],
+    ['head', 'Зацикленный ролик под низ', s => s.layout.bottom.mode === 'loop'],
+    ['loop', B + 'loop', s => s.layout.bottom.mode === 'loop'],
+    ['note', 'Любое видео из uploads/: шарик в кольце, паркур, слайм. Крутится по кругу, звук отключён.', s => s.layout.bottom.mode === 'loop'],
     ['head', 'Второй кроп: игра или экран', s => s.layout.bottom.mode === 'video'],
     ['crop', 'layout.bottom.crop', s => s.layout.bottom.mode === 'video'],
     ['range', 'Масштаб', B + 'crop.zoom', 1, 4, .01, s => s.layout.bottom.mode === 'video'],
@@ -79,7 +85,7 @@ export const TABS = {
     ['color', 'От', V + 'color1', viz],
     ['color', 'До', V + 'color2', viz],
     ['head', 'Фон блока'],
-    ['choice', 'Фон', B + 'bg', [['solid', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Картинка']], s => s.layout.bottom.mode !== 'image'],
+    ['choice', 'Фон', B + 'bg', [['solid', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Фото']], s => s.layout.bottom.mode !== 'image'],
     ['color', 'Цвет 1', B + 'bg1', s => s.layout.bottom.bg !== 'image'],
     ['color', 'Цвет 2', B + 'bg2', s => s.layout.bottom.bg === 'gradient'],
     ['banners', B + 'image', s => s.layout.bottom.bg === 'image' || s.layout.bottom.mode === 'image'],
@@ -113,7 +119,7 @@ export function renderPanel(root, tab, ctx) {
     const args = typeof cond === 'function' ? spec.slice(0, -1) : spec;
     if (typeof cond === 'function' && !cond(state)) continue;
     const [type, label, path, a, b, step] = args;
-    const val = path && type !== 'banners' ? get(state, path) : null;
+    const val = path && !['banners', 'loop', 'crop', 'fonts'].includes(type) ? get(state, path) : null;
     if (type === 'head') out.push(el('h3', { textContent: label }));
     else if (type === 'note') out.push(el('div', { className: 'note', textContent: label }));
     else if (type === 'range') {
@@ -167,6 +173,11 @@ export function renderPanel(root, tab, ctx) {
       }
       box.append(el('button', { className: 'pic', textContent: 'Добавить', onclick: () => ctx.uploadBanner(p) }));
       out.push(el('div', { className: 'row wide' }, box));
+    } else if (type === 'loop') {
+      const cur = get(state, label), s = el('select', { ariaLabel: 'Ролик', onchange: () => ctx.setLoop(s.value) });
+      s.append(el('option', { value: '', textContent: '— выберите ролик —' }));
+      for (const n of ctx.sources()) s.append(el('option', { value: n, textContent: n, selected: n === cur }));
+      out.push(el('div', { className: 'row wide' }, s, el('button', { textContent: 'Загрузить ролик', onclick: ctx.uploadLoop })));
     } else if (type === 'crop') out.push(ctx.cropUI(label));
   }
   root.replaceChildren(...out);

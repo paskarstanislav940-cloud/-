@@ -67,17 +67,18 @@ export function drawViz(g, v, lv, y0, bw, bh) {
   g.restore();
 }
 
-export function drawFrame(g, lay, { video, base, mid, levels }) {
+export function drawFrame(g, lay, { video, loop, base, mid, levels }) {
   g.setTransform(g.canvas.width / W, 0, 0, g.canvas.height / H, 0, 0);
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   if (base) g.drawImage(base, 0, 0, W, H);
   const y = lay.top + lay.mid, bh = H - y;
-  const put = (crop, by, h) => {
-    if (h <= 0 || video.readyState < 2) return;
-    const { src, dst } = resolveCrop(crop, video.videoWidth, video.videoHeight, W, h);
-    g.drawImage(video, ...src, dst[0], by + dst[1], dst[2], dst[3]);
+  const put = (crop, by, h, video_ = video) => {
+    if (h <= 0 || video_.readyState < 2) return;
+    const { src, dst } = resolveCrop(crop, video_.videoWidth, video_.videoHeight, W, h);
+    g.drawImage(video_, ...src, dst[0], by + dst[1], dst[2], dst[3]);
   };
-  put(lay.cam, 0, lay.top);
+  put(lay.cam, lay.pad_top, lay.top - lay.pad_top);
+  if (lay.bottom.mode === 'loop' && lay.bottom.loop) put({ x: 0, y: 0, w: 1, h: 1, zoom: 1, fit: 'cover' }, y, bh, loop);
   if (lay.bottom.mode === 'video') put(lay.bottom.crop, y, bh);
   if (lay.bottom.mode === 'viz' && bh > 1) drawViz(g, lay.bottom.viz, levels, y, W, bh);
   if (mid) g.drawImage(mid, 0, 0, W, H);

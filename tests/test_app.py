@@ -111,13 +111,24 @@ def test_wrap_and_autofit():
     assert graphics.question_card(Question(caption="", nick="", text=""), 300).height > 0
 
 
+@pytest.mark.parametrize("style", ["chat", "title"])
+def test_text_styles(style):
+    q = Question(style=style, nick="ник", text="длинный текст 😂 " * 12)
+    img = graphics.question_card(q, 400)
+    assert img.width == q.width and img.height <= 400
+    box = img.getbbox()
+    assert box and box[2] <= q.width
+    for nick, text in (("", ""), ("н" * 60, "т" * 200), ("ник", ""), ("", "текст")):
+        graphics.question_card(Question(style=style, nick=nick, text=text), None)
+
+
 def test_layout_heights_never_overflow():
     lay = Layout(top=1501, mid=901)
     assert lay.top == 1500 and lay.mid == 420 and lay.bottom_h == 0
 
 
 # --- сквозные сценарии
-@pytest.mark.parametrize("case", ["viz", "video", "silent", "no_audio", "mkv", "no_bottom"])
+@pytest.mark.parametrize("case", ["viz", "video", "silent", "no_audio", "mkv", "no_bottom", "loop"])
 def test_render_end_to_end(client, case):
     name = f"{case} клип.{'mkv' if case == 'mkv' else 'mp4'}"
     path = client.root / "uploads" / name
@@ -130,6 +141,11 @@ def test_render_end_to_end(client, case):
     lay = Layout().model_dump()
     if case == "video":
         lay |= {"mid": 0, "bottom": {"mode": "video"}}
+    if case == "loop":  # ролик короче отрезка — должен пойти по кругу
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=400x400:r=25:d=0.7",
+                        "-pix_fmt", "yuv420p", str(client.root / "uploads" / "ball.mp4")], check=True)
+        ready(client, "ball.mp4")
+        lay |= {"pad_top": 116, "bottom": {"mode": "loop", "loop": "ball.mp4"}}
     if case == "no_bottom":
         lay |= {"top": 1920}
     r = client.post("/api/render", json={"source": name, "layout": lay, "export": {"fps": 30},
@@ -141,7 +157,10 @@ def test_render_end_to_end(client, case):
     assert (out["width"], out["height"], out["fps"], out["pix_fmt"]) == (1080, 1920, 30, "yuv420p")
     assert out["has_audio"] and abs(out["duration"] - 2) < 0.08
     png = client.post("/api/frame", json={"source": name, "layout": lay, "t": 2, "start": 1, "end": 3})
-    assert Image.open(io.BytesIO(png.content)).size == (1080, 1920)
+    img = Image.open(io.BytesIO(png.content)).convert("RGB")
+    assert img.size == (1080, 1920)
+    if case == "loop":
+        assert img.getpixel((540, 1600))[0] > 240 and max(img.getpixel((540, 50))) < 4
 
 
 def test_banner_override_is_burned_in(client):

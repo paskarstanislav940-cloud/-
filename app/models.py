@@ -23,6 +23,7 @@ class Crop(Model):
 
 
 class Question(Model):
+    style: Literal["card", "chat", "title"] = "card"
     caption: str = Field("", max_length=80)
     nick: str = Field("viewer_nick", max_length=60)
     text: str = Field("Текст вопроса из чата", max_length=600)
@@ -67,7 +68,8 @@ class Visualizer(Model):
 
 
 class Bottom(Model):
-    mode: Literal["viz", "video", "image"] = "viz"
+    mode: Literal["viz", "video", "image", "loop"] = "viz"
+    loop: str | None = None  # файл из uploads/, крутится по кругу без звука
     bg: Literal["solid", "gradient", "image"] = "solid"
     bg1: Color = "#000000"
     bg2: Color = "#20242a"
@@ -78,6 +80,7 @@ class Bottom(Model):
 
 class Layout(Model):
     top: int = Field(760, ge=100, le=1920)
+    pad_top: int = Field(0, ge=0, le=600)  # чёрная полоса над вебкой
     mid: int = Field(360, ge=0, le=1400)
     cam: Crop = Crop()
     middle: Middle = Middle()
@@ -87,6 +90,8 @@ class Layout(Model):
     def _even(self) -> "Layout":
         # yuv420p требует чётных границ
         self.top -= self.top % 2
+        self.pad_top = min(self.pad_top, self.top - 64)
+        self.pad_top -= self.pad_top % 2
         self.mid -= self.mid % 2
         if self.top + self.mid > 1920:
             self.mid = 1920 - self.top
