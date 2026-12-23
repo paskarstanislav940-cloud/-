@@ -464,7 +464,7 @@ AI_BANNED_RE = re.compile(
 
 
 MONEY_RE = re.compile(
-    r"(?:(?:от|до|від|from|up to) )?(?:[$€£₽₴] ?\d[\d ,.]*[kк]?|\d[\d ,.]*[kк]? ?(?:[$€£₽₴]|(?:руб|грн|usd|eur|uah)\b))"
+    r"(?:(?:от|до|від|from|up to) )?(?:\d[\d ,.]*[kк]? ?[-–—] ?)?(?:[$€£₽₴] ?\d[\d ,.]*[kк]?|\d[\d ,.]*[kк]? ?(?:[$€£₽₴]|(?:руб|грн|usd|eur|uah)\b))"
     r"(?: ?[-–—] ?[$€£₽₴]? ?\d[\d ,.]*[kк]? ?(?:[$€£₽₴]|(?:руб|грн|usd|eur|uah)\b)?)?"
     r"(?: ?(?:/|per|за|в|на) ?(?:hour|hr|h|month|mo|year|word|час|годину|месяц|місяць|мес|статью|1000|1к))?", re.I)
 PAY_LINE_RE = re.compile(r"оплат|зарплат|\bз/?п\b|бюджет|ставк|вилка|гонорар|дохід|доход|salary|budget|\bpay|compensation|\brate\b", re.I)
