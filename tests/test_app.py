@@ -231,3 +231,20 @@ def test_presets_roundtrip(client):
     assert "Мой стрим" in client.get("/api/presets").json()
     client.delete("/api/presets/Мой стрим")
     assert client.get("/api/presets/Мой стрим").status_code == 404
+
+
+def test_only_browser_disconnects_are_silenced(client, caplog):
+    import asyncio
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(main.quiet_disconnects)
+
+        def fail(error):
+            raise error
+        loop.call_soon(fail, ConnectionResetError(10054, "reset"))
+        loop.call_soon(fail, KeyError("настоящая ошибка"))
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run())
+    assert "настоящая ошибка" in caplog.text and "10054" not in caplog.text

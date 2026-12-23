@@ -1,6 +1,7 @@
 """HTTP API и раздача интерфейса."""
 from __future__ import annotations
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -22,9 +23,16 @@ from .jobs import Job, queue
 from .models import DownloadRequest, FrameRequest, Layout, Preset, RenderRequest, SplitRequest
 
 
+def quiet_disconnects(loop, context: dict) -> None:
+    """Браузер рвёт соединение при каждой перемотке видео; asyncio на Windows пишет об этом как об ошибке."""
+    if not isinstance(context.get("exception"), (ConnectionResetError, ConnectionAbortedError)):
+        loop.default_exception_handler(context)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     tool("ffmpeg"), tool("ffprobe")  # понятная ошибка сразу при запуске, а не на первом рендере
+    asyncio.get_running_loop().set_exception_handler(quiet_disconnects)
     yield
     queue.stop()
 
