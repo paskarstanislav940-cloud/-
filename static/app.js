@@ -1,5 +1,5 @@
 import { W, H, bandCount, drawFrame } from './preview.js';
-import { el, get, renderPanel, TABS } from './panel.js';
+import { el, fill, get, icon, renderPanel, TABS } from './panel.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -135,6 +135,7 @@ function changed(path = '') {
 function syncPanel() {  // обновить числа без пересборки, чтобы не терять фокус
   for (const n of $('panel').querySelectorAll('[data-path]')) {
     if (n !== document.activeElement || n.type === 'range') n.value = +(+get(S, n.dataset.path)).toFixed(3);
+    if (n.type === 'range') fill(n);
   }
 }
 const ctx = {
@@ -343,30 +344,32 @@ function drawTimeline() {
   g.setTransform(d, 0, 0, d, 0, 0);
   g.clearRect(0, 0, w, h);
   if (!meta) return;
-  g.fillStyle = '#26231a'; g.fillRect(xOf(tIn), 14, xOf(tOut) - xOf(tIn), h - 14);
+  g.fillStyle = '#3a2116'; g.fillRect(xOf(tIn), 16, xOf(tOut) - xOf(tIn), h - 16);
   const env = meta.env, st = meta.env_step;
-  for (let x = 0; x < w; x++) {
-    const a = Math.floor(tOf(x) / st), b = Math.max(a + 1, Math.floor(tOf(x + 1) / st));
+  const mid = (h + 18) / 2;
+  for (let x = 0; x < w; x += 3) {
+    const a = Math.floor(tOf(x) / st), b = Math.max(a + 1, Math.floor(tOf(x + 3) / st));
     let m = -80;
     for (let i = a; i < b && i < env.length; i++) if (env[i] > m) m = env[i];
-    const hh = Math.max(0, (m + 55) / 55) * (h - 24), t = tOf(x);
-    g.fillStyle = t >= tIn && t <= tOut ? '#b98f3d' : '#4a4e53';
-    g.fillRect(x, h - 2 - hh, 1, hh + 1);
+    const hh = Math.max(0, (m + 55) / 55) * (h - 26), t = tOf(x);
+    g.fillStyle = t >= tIn && t <= tOut ? '#ff7433' : '#454d54';
+    g.fillRect(x, mid - hh / 2 - 1, 2, hh + 2);
   }
   const span = view[1] - view[0];
   const step = [.1, .5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600].find(s => s / span * w > 74) ?? 7200;
   g.font = '10px Mono'; g.textBaseline = 'middle';
   for (let t = Math.ceil(view[0] / step) * step; t < view[1]; t += step) {
-    g.fillStyle = '#45484c'; g.fillRect(xOf(t), 0, 1, 14);
-    g.fillStyle = '#92969b'; g.fillText(tc(t).slice(0, step < 1 ? -1 : -3), xOf(t) + 4, 7);
+    g.fillStyle = '#31373d'; g.fillRect(xOf(t), 3, 1, 10);
+    g.fillStyle = '#8e979f'; g.fillText(tc(t).slice(0, step < 1 ? -1 : -3), xOf(t) + 4, 7);
   }
   segments.forEach((s, i) => {
     const x = xOf(s.start), ww = xOf(s.end) - x;
-    g.fillStyle = i === selected ? '#e3a72f' : '#5fb0c9'; g.fillRect(x + 1, 14, Math.max(2, ww - 2), 3);
+    g.fillStyle = i === selected ? '#ff7433' : '#3cc4e6'; g.fillRect(x + 1, 15, Math.max(2, ww - 2), 3);
   });
-  g.fillStyle = '#e3a72f';
-  g.fillRect(xOf(tIn), 14, 2, h); g.fillRect(xOf(tOut) - 2, 14, 2, h);
-  g.fillStyle = '#fff'; g.fillRect(xOf(video.currentTime), 0, 1, h);
+  g.fillStyle = '#ff7433';
+  for (const x of [xOf(tIn), xOf(tOut) - 4]) { g.beginPath(); g.roundRect(x, 16, 4, h - 16, 2); g.fill(); }
+  g.fillStyle = '#fff'; g.fillRect(xOf(video.currentTime) - .75, 0, 1.5, h);
+  g.beginPath(); g.arc(xOf(video.currentTime), 4, 4, 0, 7); g.fill();
 }
 function setRange(a, b, keep = false) {
   if (!meta) return;
@@ -412,7 +415,7 @@ const toggle = () => {
   if (!meta) return;
   if (video.paused) { $('still').hidden = true; video.play().catch(e => toast('Не воспроизводится: ' + e.message, true)); } else video.pause();
 };
-video.onplay = video.onpause = () => { $('play').textContent = video.paused ? 'Пуск' : 'Пауза'; };
+video.onplay = video.onpause = () => { $('play').replaceChildren(icon(video.paused ? 'play' : 'pause')); $('play').ariaLabel = video.paused ? 'Пуск' : 'Пауза'; };
 const step = n => { video.pause(); seek(clamp(video.currentTime + n / (meta?.fps || 30), 0, video.duration || 0)); };
 $('play').onclick = toggle; $('stepB').onclick = () => step(-1); $('stepF').onclick = () => step(1);
 const markIn = () => setRange(video.currentTime, Math.max(tOut, video.currentTime + .5));
@@ -446,7 +449,7 @@ function drawSegments() {
     const row = el('div', { className: 'seg' + (i === selected ? ' on' : '') },
       el('button', { className: 'n mono', textContent: i + 1, title: 'Показать отрезок', onclick: () => { pick(i); seek(s.start); } }),
       time('start'), time('end'), el('span', { className: 'mono dim', textContent: (s.end - s.start).toFixed(1) + ' с' }), sel,
-      el('button', { textContent: '×', title: 'Убрать отрезок', ariaLabel: 'Убрать отрезок', onclick: () => { segments.splice(i, 1); pick(-1); } }));
+      el('button', { className: 'ic', title: 'Убрать отрезок', ariaLabel: 'Убрать отрезок', onclick: () => { segments.splice(i, 1); pick(-1); } }, icon('x')));
     if (s.kind === 'q') row.append(el('div', { className: 'q' },
       el('input', { value: s.nick, maxLength: 60, ariaLabel: 'Ник', oninput: e => { s.nick = e.target.value; if (selected !== i) pickQuiet(i); refreshLayers(); } }),
       el('input', { value: s.text, maxLength: 600, ariaLabel: 'Сообщение', oninput: e => { s.text = e.target.value; if (selected !== i) pickQuiet(i); refreshLayers(); } })));
@@ -523,7 +526,7 @@ $('srcDelete').onclick = guard(async () => {
   await api('sources/' + enc(name), { method: 'DELETE' }); await loadSources();
 });
 function pickFile(accept, cb) { const i = el('input', { type: 'file', accept }); i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }
-$('srcUpload').onclick = () => $('srcFile').click();
+$('emptyUpload').onclick = $('srcUpload').onclick = () => $('srcFile').click();
 $('srcFile').onchange = e => { if (e.target.files[0]) uploadVideo(e.target.files[0]); e.target.value = ''; };
 async function sendVideo(file) {
   const btn = $('srcUpload');
@@ -532,12 +535,12 @@ async function sendVideo(file) {
     return await new Promise((ok, bad) => {  // XHR: у fetch нет прогресса отправки
       const x = new XMLHttpRequest();
       x.open('PUT', '/api/sources?name=' + enc(file.name));
-      x.upload.onprogress = e => { btn.textContent = `Загрузка ${Math.floor(e.loaded / e.total * 100)}%`; };
+      x.upload.onprogress = e => { $('srcUploadT').textContent = `${Math.floor(e.loaded / e.total * 100)}%`; };
       x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* не JSON */ } x.status < 300 ? ok(d.name) : bad(new Error(d.detail || 'Ошибка загрузки')); };
       x.onerror = () => bad(new Error('Загрузка прервалась'));
       x.send(file);
     });
-  } finally { btn.disabled = false; btn.textContent = 'Загрузить файл'; }
+  } finally { btn.disabled = false; $('srcUploadT').textContent = 'Загрузить'; }
 }
 const uploadVideo = guard(async file => { const name = await sendVideo(file); await loadSources(name); await openSource(name); });
 $('dl').onsubmit = guard(async e => {
@@ -621,7 +624,7 @@ async function poll() {
         await loadSources();
         if (j.result === wanted || autoOpen.has(j.id)) { autoOpen.delete(j.id); openSource(j.result); }
       }
-      if (j.status === 'error') { toast(j.error.split('\n').slice(0, 3).join('\n'), true); showLog(j.id); }
+      if (j.status === 'error') { toast(j.error.split('\n').slice(0, 3).join('\n'), true); showLog(j.id); dock('log'); }
     }
     seen = new Map(jobs.map(j => [j.id, j.status]));
     drawJobs(); await pullLog();
@@ -630,17 +633,22 @@ async function poll() {
   polling = setTimeout(poll, jobs.some(j => j.status === 'running' || j.status === 'queued') ? 500 : 3000);
 }
 function drawJobs() {
-  $('jobs').replaceChildren(...(jobs.length ? jobs.toReversed().map(j => {
+  $('jobs').replaceChildren(...(jobs.length ? jobs.toReversed().sort((a, b) => (b.status === 'running') - (a.status === 'running')).map(j => {
     const live = j.status === 'running' || j.status === 'queued';
     const bar = el('i'); bar.style.width = j.progress * 100 + '%';
-    return el('div', { className: `job ${j.status}${j.id === logJob ? ' on' : ''}`, onclick: () => { showLog(j.id); drawJobs(); pullLog(); } },
+    return el('div', { className: `job ${j.status}${j.id === logJob ? ' on' : ''}`, onclick: () => { showLog(j.id); drawJobs(); pullLog(); dock('log'); } },
       el('span', { className: 't', textContent: j.title, title: j.title }),
-      el('button', { textContent: live ? 'Отмена' : '×', ariaLabel: live ? 'Отменить' : 'Убрать из списка', onclick: guard(async e => { e.stopPropagation(); await api('jobs/' + j.id, { method: 'DELETE' }); poll(); }) }),
+      el('button', { textContent: live ? 'Отмена' : 'Убрать', ariaLabel: live ? 'Отменить' : 'Убрать из списка', onclick: guard(async e => { e.stopPropagation(); await api('jobs/' + j.id, { method: 'DELETE' }); poll(); }) }),
       el('span', { className: 's', textContent: j.status === 'running' ? j.stage : j.error.split('\n')[0] || STATUS[j.status] }),
       el('span', { className: 'mono dim', textContent: j.status === 'running' ? `${Math.floor(j.progress * 100)}%` : j.elapsed ? j.elapsed + ' с' : '' }),
       el('div', { className: 'p' }, bar));
   }) : [el('div', { className: 'blank', textContent: 'Задач пока нет' })]));
 }
+const dock = name => {
+  for (const b of document.querySelectorAll('.dt')) { b.classList.toggle('on', b.dataset.dock === name); $(b.dataset.dock).hidden = b.dataset.dock !== name; }
+  if (name === 'log') $('log').scrollTop = $('log').scrollHeight;
+};
+for (const b of document.querySelectorAll('.dt')) b.onclick = () => dock(b.dataset.dock);
 $('jobsClear').onclick = guard(async () => {
   for (const j of jobs) if (!['running', 'queued'].includes(j.status)) await api('jobs/' + j.id, { method: 'DELETE' });
   poll();
@@ -666,11 +674,11 @@ async function loadOutputs() {
     const url = '/api/outputs/' + enc(o.name);
     return el('div', { className: 'out' },
       el('video', { src: url + '#t=0.5', preload: 'metadata', muted: true, title: `${o.name}, ${(o.size / 1e6).toFixed(1)} МБ`, onclick: () => play(o.name, url) }),
-      el('div', {}, el('a', { href: url + '?dl=1', textContent: 'Скачать' }),
-        el('button', { textContent: '×', title: 'Удалить ролик', ariaLabel: 'Удалить ' + o.name, onclick: guard(async () => {
+      el('div', {}, el('a', { href: url + '?dl=1', title: 'Скачать', ariaLabel: 'Скачать ' + o.name }, icon('down')),
+        el('button', { title: 'Удалить ролик', ariaLabel: 'Удалить ' + o.name, onclick: guard(async () => {
           if (confirm(`Удалить «${o.name}» с диска?`)) { await api('outputs/' + enc(o.name), { method: 'DELETE' }); loadOutputs(); }
-        }) })));
-  }) : [el('div', { className: 'blank', textContent: 'Здесь появятся ролики из папки outputs/' })]));
+        }) }, icon('trash'))));
+  }) : [el('div', { className: 'blank', textContent: 'Готовые ролики появятся здесь. Нажми «Рендер», когда макет готов.' })]));
 }
 const dlg = $('player');
 function play(name, url) {

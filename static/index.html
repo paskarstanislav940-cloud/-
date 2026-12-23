@@ -4,38 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Нарезка 9:16</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 16'><path fill='%23d8d9da' d='M0 0h9v6H0zM0 11h9v5H0z'/><path fill='%23e3a72f' d='M0 7h9v3H0z'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff7433'/><path fill='%23160b05' d='M10 5h12v9H10zM10 18h12v9H10z'/><path fill='%23fff' d='M7 14.5h18v3H7z'/></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg hidden>
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.4"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9L12 4.5 16.5 9M5 15.5v4h14v-4"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4.5v11M7.5 11.5L12 16l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 5h11l3 3v11H5zM8.5 5v4.5h6V5M8.5 19v-5.5h7V19"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8.5 8.5M10 6H5v13h13v-5"/></symbol>
+    <symbol id="i-in" viewBox="0 0 24 24"><path d="M16.5 13.5h-6v-6M10.5 13.5L19 5M10 5H5v14h14v-5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.8"/><circle cx="6.5" cy="17.5" r="2.8"/><path d="M9 8l11 9M9 16L20 7"/></symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12c2 0 2-5 4-5s2 11 4.5 11S13 5 15 5s2 9 4 9 1.5-2 3-2"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><path d="M7.5 7.5h9a5 5 0 0 1 5 5.5c-.3 3.5-1.5 5-3 5-2 0-2.5-3-4.5-3h-4c-2 0-2.5 3-4.5 3-1.5 0-2.7-1.5-3-5a5 5 0 0 1 5-5.5zM8.5 9.5v4M6.5 11.5h4M16 10.2v.1M17.5 12.8v.1"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M4.5 11A7.5 7.5 0 0 1 18 7.5l1.5 2M19.5 13A7.5 7.5 0 0 1 6 16.5l-1.5-2M19.5 5v4.5H15M4.5 19v-4.5H9"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4.5-4.5 4 4L15 13l5 4.5"/><circle cx="15.5" cy="9" r="1.3"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11.5h-9L7 20v-3.5H4zM8 9.5h8M8 12.5h5"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10.5h5M7 13.8h10"/></symbol>
+    <symbol id="i-title" viewBox="0 0 24 24"><path d="M5 8V5h14v3M12 5v14M9 19h6"/></symbol>
+  </defs>
+</svg>
+
 <header>
-  <label class="grp">Исходник
-    <select id="source"><option value="">— выберите файл —</option></select>
-  </label>
-  <button id="srcDelete" title="Удалить файл из uploads/">Удалить</button>
-  <button id="srcUpload">Загрузить файл</button>
-  <input id="srcFile" type="file" accept="video/*,.mkv,.ts,.flv" hidden>
-  <form id="dl" class="grp">
-    <input id="dlUrl" type="url" placeholder="Ссылка на клип или VOD Twitch" required aria-label="Ссылка на клип или VOD">
+  <div class="brand"><i></i><b>Нарезка</b></div>
+  <div class="grp">
+    <select id="source" aria-label="Исходник"><option value="">— выберите файл —</option></select>
+    <button id="srcUpload"><svg class="i"><use href="#i-upload"/></svg><span id="srcUploadT">Загрузить</span></button>
+    <button id="srcDelete" class="ic" title="Удалить файл из uploads/" aria-label="Удалить исходник"><svg class="i"><use href="#i-trash"/></svg></button>
+    <input id="srcFile" type="file" accept="video/*,.mkv,.ts,.flv" hidden>
+  </div>
+  <form id="dl">
+    <svg class="i"><use href="#i-link"/></svg>
+    <input id="dlUrl" type="url" placeholder="Ссылка на клип Twitch" required aria-label="Ссылка на клип или VOD">
     <input id="dlFrom" class="tc" placeholder="от" title="Только для длинных VOD: скачать кусок с этого места" aria-label="Скачать от">
     <input id="dlTo" class="tc" placeholder="до" title="Конец куска" aria-label="Скачать до">
     <button>Скачать</button>
   </form>
   <span class="sp"></span>
-  <div class="grp">Пресет
+  <div class="grp">
     <select id="preset" aria-label="Пресет"></select>
-    <button id="presetSave">Сохранить</button>
-    <button id="presetDelete">Удалить</button>
-    <button id="presetExport" title="Скачать текущий макет файлом JSON">Экспорт</button>
-    <button id="presetImport" title="Загрузить макет из файла JSON">Импорт</button>
+    <button id="presetSave" title="Сохранить текущий макет как пресет"><svg class="i"><use href="#i-save"/></svg>Сохранить</button>
+    <button id="presetImport" class="ic" title="Загрузить макет из файла JSON" aria-label="Импорт пресета"><svg class="i"><use href="#i-in"/></svg></button>
+    <button id="presetExport" class="ic" title="Скачать текущий макет файлом JSON" aria-label="Экспорт пресета"><svg class="i"><use href="#i-out"/></svg></button>
+    <button id="presetDelete" class="ic" title="Удалить пресет" aria-label="Удалить пресет"><svg class="i"><use href="#i-trash"/></svg></button>
     <input id="presetFile" type="file" accept=".json,application/json" hidden>
   </div>
 </header>
 
 <main>
   <section class="program">
-    <div class="bar"><b>Макет 1080×1920</b><span class="sp"></span>
-      <button id="exact" title="Один кадр тем же графом FFmpeg, что и в финальном ролике">Точный кадр</button></div>
+    <div class="bar"><b>Ролик</b><span class="mono dim">1080×1920</span><span class="sp"></span>
+      <button id="exact" title="Один кадр тем же графом FFmpeg, что и в финальном ролике"><svg class="i"><use href="#i-eye"/></svg>Точный кадр</button></div>
     <div id="stage"><div id="frame">
       <canvas id="canvas" width="540" height="960"></canvas>
       <img id="still" alt="Точный кадр" hidden>
@@ -45,9 +76,14 @@
 
   <section class="sourcemon">
     <div class="bar"><b>Исходник</b><span id="srcInfo" class="mono dim"></span><span class="sp"></span>
-      <label class="chk"><input type="checkbox" id="lock"> Пропорции рамки по блоку</label></div>
+      <label class="chk"><input type="checkbox" id="lock"> Рамка в пропорции блока</label></div>
     <div id="viewer">
-      <p id="empty">Загрузите видео, вставьте ссылку на клип<br>или перетащите файл в окно</p>
+      <div id="empty">
+        <div class="ph"><i></i><i></i><i></i></div>
+        <h2>Кидай сюда видео</h2>
+        <p>Перетащи файл в окно или вставь ссылку на клип сверху</p>
+        <button id="emptyUpload" class="primary"><svg class="i"><use href="#i-upload"/></svg>Выбрать файл</button>
+      </div>
       <div id="vwrap" hidden>
         <video id="video" playsinline preload="auto"></video>
         <div class="crop" id="cropCam" data-label="ВЕРХ"></div>
@@ -55,24 +91,25 @@
       </div>
     </div>
     <div class="transport">
-      <button id="play" title="Пробел">Пуск</button>
+      <button id="stepB" class="ic" title="Кадр назад (←)" aria-label="Кадр назад"><svg class="i"><use href="#i-prev"/></svg></button>
+      <button id="play" title="Пробел" aria-label="Пуск"><svg class="i"><use href="#i-play"/></svg></button>
+      <button id="stepF" class="ic" title="Кадр вперёд (→)" aria-label="Кадр вперёд"><svg class="i"><use href="#i-next"/></svg></button>
       <span id="now" class="mono big">0:00:00.00</span>
-      <button id="stepB" title="Кадр назад (←)" aria-label="Кадр назад">◂</button><button id="stepF" title="Кадр вперёд (→)" aria-label="Кадр вперёд">▸</button>
       <span class="sp"></span>
-      <button id="markIn" title="Клавиша I">Начало</button><input id="tIn" class="tc" aria-label="Начало отрезка">
-      <button id="markOut" title="Клавиша O">Конец</button><input id="tOut" class="tc" aria-label="Конец отрезка">
+      <div class="join"><button id="markIn" title="Поставить начало здесь, клавиша I">Начало</button><input id="tIn" class="tc" aria-label="Начало отрезка"></div>
+      <div class="join"><button id="markOut" title="Поставить конец здесь, клавиша O">Конец</button><input id="tOut" class="tc" aria-label="Конец отрезка"></div>
       <span id="len" class="mono dim"></span>
     </div>
     <canvas id="timeline" title="Клик — перемотка, края выделения — начало и конец, колесо — масштаб, Shift+колесо — прокрутка"></canvas>
     <div class="cut">
-      <button id="segAdd">Добавить отрезок</button>
+      <button id="segAdd"><svg class="i"><use href="#i-plus"/></svg>Отрезок</button>
       <span class="sep"></span>
       <select id="cutMode" aria-label="Способ автонарезки"><option value="peaks">По пикам громкости</option><option value="fixed">Равными кусками</option></select>
       <label>по <input id="cutLen" type="number" min="3" max="600" value="30"> с</label>
       <label id="cutCountL">до <input id="cutCount" type="number" min="1" max="50" value="5"> шт.</label>
-      <button id="cutGo">Нарезать выделение</button>
+      <button id="cutGo"><svg class="i"><use href="#i-cut"/></svg>Нарезать</button>
       <span class="sp"></span>
-      <button id="segClear">Очистить</button>
+      <button id="segClear" class="quiet">Очистить</button>
     </div>
     <div id="segments"></div>
   </section>
@@ -85,9 +122,11 @@
 </main>
 
 <footer>
-  <div class="queue"><div class="bar"><b>Очередь</b><span class="sp"></span><button id="jobsClear">Убрать завершённые</button></div><div id="jobs"></div></div>
-  <div class="log"><div class="bar"><b>Лог FFmpeg</b><span id="logName" class="dim"></span></div><pre id="log"></pre></div>
-  <div class="gallery"><div class="bar"><b>Готовые ролики</b><span id="outCount" class="dim mono"></span></div><div id="outputs"></div></div>
+  <div class="queue"><div class="bar"><b>Очередь</b><span class="sp"></span><button id="jobsClear" class="quiet">Убрать готовые</button></div><div id="jobs"></div></div>
+  <div class="dock">
+    <div class="bar"><button class="dt on" data-dock="outputs">Готовые ролики <span id="outCount" class="mono"></span></button><button class="dt" data-dock="log">Лог FFmpeg <span id="logName" class="mono"></span></button></div>
+    <div id="outputs"></div><pre id="log" hidden></pre>
+  </div>
 </footer>
 
 <dialog id="player"><video controls playsinline></video><div class="bar"><span class="mono"></span><span class="sp"></span><a download>Скачать</a><button>Закрыть</button></div></dialog>

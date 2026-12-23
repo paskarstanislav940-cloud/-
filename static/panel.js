@@ -4,6 +4,17 @@ export const el = (tag, props = {}, ...kids) => {
   n.append(...kids);
   return n;
 };
+export const icon = name => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS(s.namespaceURI, 'use');
+  s.setAttribute('class', 'i'); u.setAttribute('href', '#i-' + name); s.append(u);
+  return s;
+};
+export const fill = r => r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%');
+// варианты с картинкой показываются плитками
+const TILES = { 'layout.bottom.mode': { viz: 'circle', video: 'game', loop: 'loop', image: 'image' },
+  'layout.bottom.viz.shape': { circle: 'circle', bars: 'bars', wave: 'wave' },
+  'layout.middle.mode': { image: 'image', question: 'chat' },
+  'layout.middle.question.style': { card: 'card', chat: 'chat', title: 'title' } };
 export const get = (o, path) => path.split('.').reduce((a, k) => a?.[k], o);
 export const set = (o, path, v) => {
   const ks = path.split('.'), last = ks.pop();
@@ -33,7 +44,7 @@ export const TABS = {
   ],
   'Середина': [
     ['check', 'Показывать', M + 'enabled'],
-    ['choice', 'Режим', M + 'mode', [['image', 'Баннер'], ['question', 'Вопрос']], on],
+    ['choice', 'Режим', M + 'mode', [['image', 'Баннер'], ['question', 'Вопрос из чата']], on],
     ['banners', M + 'image', image],
     ['choice', 'Вписывание', M + 'image_fit', FIT, image],
     ['range', 'Размер', M + 'scale', .2, 2, .01, on],
@@ -42,7 +53,7 @@ export const TABS = {
     ['head', 'Текст', question],
     ['choice', 'Стиль', Q + 'style', [['card', 'Плашка'], ['chat', 'Чат'], ['title', 'Заголовок']], question],
     ['text', 'Надпись', Q + 'caption', 80, styled('card')],
-    ['text', 'Ник / 1-я строка', Q + 'nick', 60, question],
+    ['text', 'Ник, строка 1', Q + 'nick', 60, question],
     ['area', 'Сообщение', Q + 'text', 600, question],
     ['head', 'Шрифт', question],
     ['fonts', Q + 'font', question],
@@ -59,7 +70,7 @@ export const TABS = {
     ['range', 'Скругление', Q + 'radius', 0, 120, 1, styled('card', 'chat')],
   ],
   'Низ': [
-    ['choice', 'Содержимое', B + 'mode', [['viz', 'Звук'], ['video', 'Игра'], ['loop', 'Ролик'], ['image', 'Фото']]],
+    ['choice', 'Содержимое', B + 'mode', [['viz', 'Эквалайзер'], ['video', 'Игра'], ['loop', 'Ролик'], ['image', 'Фото']]],
     ['head', 'Зацикленный ролик под низ', s => s.layout.bottom.mode === 'loop'],
     ['loop', B + 'loop', s => s.layout.bottom.mode === 'loop'],
     ['note', 'Любое видео из uploads/: шарик в кольце, паркур, слайм. Крутится по кругу, звук отключён.', s => s.layout.bottom.mode === 'loop'],
@@ -126,12 +137,12 @@ export function renderPanel(root, tab, ctx) {
       const p = { min: a, max: b, step, value: val };
       const r = el('input', { type: 'range', ...p }), n = el('input', { type: 'number', ...p });
       r.dataset.path = n.dataset.path = path;
-      r.ariaLabel = label;
-      r.oninput = () => { n.value = r.value; put(path, +r.value); };
+      r.ariaLabel = label; fill(r);
+      r.oninput = () => { n.value = r.value; fill(r); put(path, +r.value); };
       n.onchange = () => {
         const v = Number.isFinite(n.valueAsNumber) ? Math.min(b, Math.max(a, n.valueAsNumber)) : get(state, path);
         const s = Math.round((v - a) / step) * step + a;
-        n.value = r.value = +s.toFixed(3); put(path, +s.toFixed(3));
+        n.value = r.value = +s.toFixed(3); fill(r); put(path, +s.toFixed(3));
       };
       n.id = 'f_' + path;
       out.push(el('div', { className: 'row' }, el('label', { textContent: label, htmlFor: n.id }), el('div', { className: 'rng' }, r, n)));
@@ -144,12 +155,13 @@ export function renderPanel(root, tab, ctx) {
     } else if (type === 'area') {
       out.push(row(label, el('textarea', { value: val, maxLength: a, oninput: e => put(path, e.target.value) }), true));
     } else if (type === 'choice') {
-      const box = el('div', { className: 'choice', role: 'group', ariaLabel: label });
-      for (const [v, t] of a) box.append(el('button', { textContent: t, className: v === val ? 'on' : '', ariaPressed: v === val, onclick: () => {
+      const tiles = TILES[path];
+      const box = el('div', { className: 'choice' + (tiles ? ' tiles' : ''), role: 'group', ariaLabel: label });
+      for (const [v, t] of a) box.append(el('button', { className: v === val ? 'on' : '', ariaPressed: v === val, onclick: () => {
         if (v === 'wave') state.layout.bottom.viz.bars = Math.min(40, state.layout.bottom.viz.bars); // чаще — линия слипается
         put(path, v, true);
-      } }));
-      out.push(el('div', { className: 'row' }, el('label', { textContent: label }), box));
+      } }, ...(tiles ? [icon(tiles[v])] : []), t));
+      out.push(tiles ? el('div', { className: 'row wide' }, box) : el('div', { className: 'row' }, el('label', { textContent: label }), box));
     } else if (type === 'select' || type === 'encoders') {
       const opts = type === 'select' ? a.map(x => [x, x]) : ctx.info.encoders.map(e => [e.id, e.title]);
       const s = el('select', { onchange: () => put(path, s.value, true) });
@@ -169,9 +181,9 @@ export function renderPanel(root, tab, ctx) {
         box.append(el('div', {},
           el('button', { className: 'pic' + (name === cur ? ' on' : ''), title: name, onclick: () => put(p, name, true) },
             el('img', { src: '/api/banners/' + encodeURIComponent(name), alt: name, loading: 'lazy' })),
-          el('button', { className: 'x', textContent: '×', title: 'Удалить баннер', ariaLabel: 'Удалить ' + name, onclick: () => ctx.deleteBanner(name) })));
+          el('button', { className: 'x', title: 'Удалить баннер', ariaLabel: 'Удалить ' + name, onclick: () => ctx.deleteBanner(name) }, icon('x'))));
       }
-      box.append(el('button', { className: 'pic', textContent: 'Добавить', onclick: () => ctx.uploadBanner(p) }));
+      box.append(el('button', { className: 'pic add', onclick: () => ctx.uploadBanner(p) }, icon('plus'), 'Добавить'));
       out.push(el('div', { className: 'row wide' }, box));
     } else if (type === 'loop') {
       const cur = get(state, label), s = el('select', { ariaLabel: 'Ролик', onchange: () => ctx.setLoop(s.value) });
@@ -180,6 +192,11 @@ export function renderPanel(root, tab, ctx) {
       out.push(el('div', { className: 'row wide' }, s, el('button', { textContent: 'Загрузить ролик', onclick: ctx.uploadLoop })));
     } else if (type === 'crop') out.push(ctx.cropUI(label));
   }
-  root.replaceChildren(...out);
+  const groups = [];
+  for (const n of out) {
+    if (n.tagName === 'H3' || !groups.length) groups.push(el('section'));
+    groups.at(-1).append(n);
+  }
+  root.replaceChildren(...groups);
   root.scrollTop = scroll;
 }
