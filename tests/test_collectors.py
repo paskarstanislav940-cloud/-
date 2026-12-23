@@ -29,7 +29,9 @@ def test_booking_and_web_parse(ctx):
                                   "Ostry Barber - Warszawa - Cennik", ""))
     assert (lead.source_id, lead.name) == ("booksy:55", "Ostry Barber")
     assert web.parse(ctx, Hit("https://x.pl/", "10 najlepszych barberów w Warszawie", "")) is None
-    assert web.parse(ctx, Hit("https://ostry.pl/cennik", "Ostry | Barber Warszawa", "")).links == ["https://ostry.pl/"]
+    assert web.parse(ctx, Hit("https://ostry-barber.pl/cennik", "Ostry | Barber Warszawa", "")).links == ["https://ostry-barber.pl/"]
+    assert web.parse(ctx, Hit("https://portal.pl/firmy/ostry", "Ostry | Barber Warszawa", "")) is None
+    assert web.parse(ctx, Hit("https://ostry.pl/", "Ostry | Barber Warszawa", "")) is not None
 
 
 def test_osm_parse(ctx):
@@ -171,3 +173,71 @@ def test_osm_nominatim_fallback_is_retried_later(ctx, monkeypatch):
     [lead] = ctx.store.leads(ctx.settings.job)
     assert (lead.source_id, lead.address, lead.phones) == ("node/5", "Złota 5", ["+48500100200"])
     assert ctx.store.task_result(ctx.settings.job, "osm") is None
+
+
+def test_live_serper_quirks():
+    from leadgen.normalize import booking_key, classify_url
+    from leadgen.search import real_url
+    goto = "https://www.google.com/goto?url=CAES"
+    assert real_url(goto, "M15 (@m15barbershop)", "Підписників: понад 440", "site:instagram.com x").endswith("/m15barbershop/")
+    assert real_url(goto, "Ostry", "https://ostry.ua › price", "x") == "https://ostry.ua"
+    assert real_url(goto, "Ostry", "", "x") == ""
+    assert instagram.followers("Підписників: понад 440") == 440
+    assert instagram.followers("Підписників: понад 10,2 тис.") == 10200
+    url = "https://w.wlaunch.net/i/a8dc8ba7-1ed0-11ed/b/x"
+    assert classify_url(url) == "booking" and booking_key(url) == "wlaunch:a8dc8ba7-1ed0-11ed"
+
+
+def test_networks_across_cities():
+    from leadgen.pipeline import mark_networks
+    rows = [{"city": c, "website": "https://a.ua/" + c, "instagram": "", "phone": "", "notes": ""} for c in ("X", "Y")]
+    mark_networks(rows)
+    assert rows[0]["notes"] == "сеть, есть также: Y"
+
+
+def test_serper_maps_splits_full_tile(ctx, monkeypatch):
+    ctx.settings.serper_key, ctx.settings.serper_maps_grid = "k", 1
+    ctx.settings.queries["pl"] = ["barber", "fryzjer"]
+    zooms = []
+
+    def fake(method, url, json=None, **kw):
+        zoom = json["ll"].split(",")[-1]
+        zooms.append((json["q"].split()[0], zoom))
+        return {"places": [{}] * (20 if zoom == "13z" else 5)}
+
+    monkeypatch.setattr(ctx.http, "json", fake)
+    google_maps.run(ctx)
+    assert zooms.count(("barber", "14z")) == 4 and ("fryzjer", "14z") not in zooms
+    assert ctx.store.used("serper") == 3 * (3 + 3 + 4)
+
+
+def test_phone_is_not_followers():
+    assert instagram.followers("запис 0966880697 Followers") is None
+    assert instagram.followers("Підписників: понад 72 тис.") == 72000
+
+
+@pytest.mark.parametrize("url,key", [
+    ("https://bookon.ua/cb/kyiv/barbershop", ""),
+    ("https://bookon.ua/ru/m/barbershop/bravers-115", "bookon:bravers-115"),
+    ("https://bookon.ua/s/CRAFT", "bookon:craft"),
+    ("https://easyweek.com.ua/barbershop272?x=1", "easyweek:barbershop272"),
+    ("https://barbershop272.easyweek.com.ua/", "easyweek:barbershop272"),
+    ("https://booking.mysprava.app/YEHOR", "mysprava.app/yehor"),
+])
+def test_ukrainian_booking_sites(url, key):
+    from leadgen.normalize import booking_key
+    assert booking_key(url) == key
+
+
+def test_city_is_not_a_street_name(ctx):
+    ctx.geo.names = {"ru": "Киев"}
+    ctx.settings.city = "Київ"
+    assert ctx.mentions_city("Барбершоп в Киеве") and not ctx.mentions_city("Советский, Киевская улица, 28")
+
+
+def test_verify_rejects_directory_pages(ctx):
+    from leadgen.verify import matches
+    title, text = "Trimmo Barbershop - Warszawa", "Barber Warszawa"
+    assert not matches(ctx, "trimmo", Hit("https://katalog-miasta.pl/salons/trimmo-barbershop", title, text))
+    assert matches(ctx, "trimmo", Hit("https://trimmo.pl/cennik", title, text))
+    assert matches(ctx, "trimmo", Hit("https://innydomen.pl/", title, text))

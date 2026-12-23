@@ -56,5 +56,6 @@ def combine(old: Lead | None, new: Lead) -> Lead:
 
 def title_name(title: str) -> str:
     """Название из заголовка выдачи: часть до первого разделителя."""
-    parts = re.split(r"\s+[|•·–—-]\s+|\s*[|•·]\s*|:\s+", (title or "").strip())
+    title = re.sub(r"\s*\(@[^)]*\)?", "", title or "")
+    parts = re.split(r"\s+[▷|•·–—-]\s+|\s*[|•·]\s*|:\s+", title.strip())
     return next((p.strip(" .,") for p in parts if p.strip(" .,")), "")[:80]

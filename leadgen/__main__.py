@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from dataclasses import replace
 
 from . import geo, pipeline
 from .config import DEFAULT_SOURCES, load_settings
@@ -23,7 +24,7 @@ def _bbox(value: str) -> list[float]:
 
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--city", help="город, например Warszawa")
+    common.add_argument("--city", help="город или несколько через запятую: Warszawa,Kraków")
     common.add_argument("--country", help="код страны: PL, UA, KZ...")
     common.add_argument("--langs", type=_list, help="языки запросов через запятую: pl,en,ru,uk")
     common.add_argument("--bbox", type=_bbox, help="границы вручную: --bbox=юг,запад,север,восток")
@@ -50,12 +51,24 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     try:
         settings = load_settings(config, args)
+        cities = _list(settings.city)
+        if len(cities) > 1 and (settings.bbox or imports):
+            raise ValueError("--bbox и --import работают только с одним городом")
         store = Store(settings.db_path, settings.monthly_limits)
-        ctx = Context(settings, store, HttpClient(settings.user_agent))
-        if fresh:
-            store.reset(settings.job)
-        ctx.geo = geo.resolve(ctx)
-        paths = [write_links(ctx)] if command == "links" else pipeline.run(ctx, imports)
+        http = HttpClient(settings.user_agent)
+        paths, rows = [], []
+        for city in cities:
+            ctx = Context(replace(settings, city=city), store, http)
+            if fresh:
+                store.reset(ctx.settings.job)
+            ctx.geo = geo.resolve(ctx)
+            if command == "links":
+                paths.append(write_links(ctx))
+            else:
+                rows += pipeline.run_city(ctx, imports)
+        if command == "run":
+            job = ctx.settings.job if len(cities) == 1 else f"{settings.country.lower()}-{len(cities)}-cities"
+            paths = pipeline.finish(settings, rows, job)
     except (ValueError, FileNotFoundError) as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)
         return 2

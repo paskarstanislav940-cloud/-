@@ -6,6 +6,7 @@ from ..models import Lead
 from ..normalize import booking_key, classify_url, clean_url, find_phones
 from ..search import Hit
 from .base import CITY_NOTE, run_serp, title_name
+from .web import LISTING
 
 
 def parse(ctx: Context, hit: Hit) -> Lead | None:
@@ -13,7 +14,7 @@ def parse(ctx: Context, hit: Hit) -> Lead | None:
         return None
     key = booking_key(hit.url)
     text = f"{hit.title} {hit.snippet} {hit.url}"
-    if not key or not ctx.is_niche(text):
+    if not key or LISTING.search(hit.title) or not ctx.is_niche(text):
         return None
     return Lead(
         source="booking", source_id=key, name=title_name(hit.title),

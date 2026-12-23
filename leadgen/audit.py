@@ -22,6 +22,7 @@ HEADERS = {
 }
 MAX_BYTES = 3_000_000
 MAX_SECONDS = 40
+UNSURE = "не удалось проверить отсюда"
 PROBES = ("https://www.google.com/generate_204", "https://pypi.org/simple/pip/")
 
 BOOKING_TEXT = re.compile(
@@ -72,6 +73,15 @@ def online() -> bool:
     return False
 
 
+def domain_missing(host: str) -> bool:
+    try:
+        data = requests.get("https://dns.google/resolve", params={"name": host}, timeout=10).json()
+    except (requests.RequestException, ValueError):
+        return False
+    # 3 = NXDOMAIN; без записи Answer у домена нет адреса
+    return data.get("Status") == 3 or (data.get("Status") == 0 and not data.get("Answer"))
+
+
 def _ssl_verdict(exc: Exception) -> tuple[bool | None, str]:
     text = str(exc).lower()
     if "unable to get local issuer" in text:
@@ -117,7 +127,10 @@ def audit_site(url: str, slow_seconds: float = 4.0) -> Audit:
                 result.error = result.error or "сайт открывается только по HTTP"
             break
         except requests.exceptions.ProxyError as exc:
-            raise LocalNetworkError("прокси не пропустил запрос") from exc
+            # За прокси несуществующий домен неотличим от запрета: уточняем через публичный DNS.
+            if not domain_missing(urlsplit(candidate).hostname or ""):
+                raise LocalNetworkError("прокси не пропустил запрос") from exc
+            errors.append("домен не существует")
         except requests.exceptions.SSLError as exc:
             result.ssl_ok, result.error = _ssl_verdict(exc)
             errors.append(f"SSL: {result.error}")
@@ -134,7 +147,10 @@ def audit_site(url: str, slow_seconds: float = 4.0) -> Audit:
         except requests.RequestException as exc:
             text = str(exc).lower()
             dns = "resolve" in text or "name or service" in text or "getaddrinfo" in text
-            errors.append("домен не существует" if dns else "сервер не отвечает")
+            if dns and not domain_missing(urlsplit(candidate).hostname or ""):
+                errors.append(UNSURE)  # домен есть, не открылся именно у нас
+            else:
+                errors.append("домен не существует" if dns else "сервер не отвечает")
 
     if page is None:
         if not online():
@@ -142,7 +158,7 @@ def audit_site(url: str, slow_seconds: float = 4.0) -> Audit:
         result.ssl_ok = None
         result.error = errors[-1] if len(set(errors)) == 1 else ", ".join(dict.fromkeys(errors))
         # Таймаут может быть и защитой от чужих стран, поэтому сломанным сайт не объявляем.
-        result.state = "blocked" if set(errors) & {"таймаут"} else "down"
+        result.state = "blocked" if set(errors) & {"таймаут", UNSURE} else "down"
         return result
 
     resp, html, elapsed = page

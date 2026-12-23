@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+from urllib.parse import urlsplit
 
 from . import search
 from .collectors.base import title_name
@@ -26,10 +27,11 @@ def matches(ctx: Context, key: str, hit: search.Hit) -> bool:
         if LISTING.search(hit.title):
             return False
         domain = re.sub(r"[^a-z0-9]", "", host_of(hit.url).rsplit(".", 1)[0])
-        # Совпадения одного домена мало: у «OldBoy» могут быть тёзки в других городах и нишах.
+        # Внутренняя страница чужого домена - это карточка в справочнике, а не сайт заведения.
+        home = re.fullmatch(r"/?(?:(?:ua|uk|ru|en|pl)/?)?", urlsplit(hit.url).path) is not None
         text = f"{hit.title} {hit.snippet} {hit.url}"
         in_title = key in re.sub(r"[^a-z0-9]", "", fold(hit.title))
-        return (key in domain or (in_title and name_key(title_name(hit.title), ctx.city_words) == key)) and (
+        return (key in domain or (home and in_title and name_key(title_name(hit.title), ctx.city_words) == key)) and (
             ctx.is_niche(text) and ctx.mentions_city(text))
     if kind == "instagram":
         handle = instagram_handle(hit.url)

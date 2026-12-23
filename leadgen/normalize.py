@@ -17,16 +17,18 @@ DOMAINS = {
         "booksy.com", "booksy.net", "fresha.com", "treatwell.com", "treatwell.co.uk", "treatwell.de",
         "treatwell.pl", "yclients.com", "alteg.io", "altegio.com", "dikidi.net", "dikidi.ru", "dikidi.app",
         "setmore.com", "simplybook.it", "simplybook.me", "getsquire.com", "noona.app", "reservio.com",
-        "easyweek.io", "calendly.com", "sonline.su", "planity.com", "salonized.com",
+        "easyweek.io", "calendly.com", "wlaunch.net", "bookon.ua", "altegio.me",
+        "easyweek.com.ua", "bumpix.net", "mysprava.app", "bking.com.ua", "shinebooking.com.ua", "natodi.com", "helpercrm.com",
+        "beautyprosoftware.com", "sprava.my", "ionline.cc", "manaro.io", "obirai.com", "sonline.su", "planity.com", "salonized.com",
     ],
     "linkhub": [
         "linktr.ee", "taplink.cc", "taplink.at", "taplink.ws", "beacons.ai", "bio.link", "bio.site",
         "lnk.bio", "campsite.bio", "hipolink.me", "hipolink.net", "mssg.me", "msha.ke", "linkin.bio",
-        "solo.to", "allmylinks.com", "linkfly.to", "instabio.cc", "heylink.me",
+        "solo.to", "allmylinks.com", "linkfly.to", "instabio.cc", "heylink.me", "lptp.biz", "mobicard.com.ua",
     ],
     "messenger": ["t.me", "telegram.me", "wa.me", "whatsapp.com", "m.me", "viber.com", "viber.click"],
     "social": [
-        "tiktok.com", "youtube.com", "youtu.be", "vk.com", "vk.ru", "ok.ru", "twitter.com", "x.com",
+        "tiktok.com", "youtube.com", "youtu.be", "vk.com", "vk.ru", "vkontakte.ru", "ok.ru", "twitter.com", "x.com",
         "pinterest.com", "threads.net", "threads.com", "linkedin.com", "snapchat.com",
     ],
     # Карты, каталоги, доски объявлений, СМИ: не сайт барбершопа и не его аккаунт.
@@ -41,7 +43,9 @@ DOMAINS = {
         "list.in.ua", "vgorode.ua", "tomas.kiev.ua", "prom.ua", "allegro.pl", "amazon.com", "etsy.com",
         "ceneo.pl", "wolt.com", "glovoapp.com", "tripadvisor.pl", "medium.com", "spotify.com", "timeout.com",
         "firmy.net", "nearcut.com", "wanderlog.com", "restaurantguru.com", "top-rated.online",
-        "barbershops.net", "shutterstock.com", "istockphoto.com", "unsplash.com", "canva.com",
+        "barbershops.net", "barb.ua", "spot.ua", "beauty-sfera.com.ua", "kyiv-city.com", "kyivmaps.com",
+        "pokupon.ua", "ua-region.com.ua", "uba.top", "makeup.com.ua", "youcontrol.com.ua", "bodo.ua", "dovidnik.com.ua", "kabanchik.ua", "kharkovone.com", "kiev.link.ua",
+        "mapia.ua", "misto.biz.ua", "ratelist.top", "upgrade-studio.kh.ua", "my-kiev.com", "places-ua.com", "061.ua", "investsite.com.ua", "opendatabot.ua", "shutterstock.com", "istockphoto.com", "unsplash.com", "canva.com",
     ],
 }
 _KIND = {domain: kind for kind, domains in DOMAINS.items() for domain in domains}
@@ -56,7 +60,7 @@ FB_RESERVED = {
     "plugins", "tr", "dialog", "videos", "public", "search", "privacy", "business",
 }
 # На этих хостах разные сайты различаются первой частью пути, а не доменом.
-PATH_HOSTS = ("wixsite.com", "sites.google.com", "github.io")
+PATH_HOSTS = ("wixsite.com", "sites.google.com", "github.io", "bit.ly", "cutt.ly", "tinyurl.com", "is.gd")
 
 
 def clean_url(url: str) -> str:
@@ -169,15 +173,35 @@ def booking_key(url: str) -> str:
         if company:
             return f"altegio-company:{company.group(1)}"
         return f"altegio:{host.split('.')[-2]}:{match.group(1)}" if match else ""
+    if host.endswith("wlaunch.net"):
+        match = re.search(r"/i/([0-9a-f-]{8,})", url)
+        return f"wlaunch:{match.group(1)}" if match else ""
+    if host == "bookon.ua":
+        segments = [s for s in segments if s != "ru"]
+        if len(segments) > 2 and segments[0] == "m":
+            return f"bookon:{segments[2].lower()}"
+        if len(segments) == 2 and segments[0] in ("s", "lite"):
+            return f"bookon:{segments[1].lower()}"
+        # /cb/ и /cs/ - списки по городу
+        return f"bookon:{segments[0].lower()}" if len(segments) == 1 and len(segments[0]) > 2 else ""
+    if host.endswith("easyweek.com.ua"):
+        # Одно заведение доступно и как поддомен, и как путь
+        segments = [s for s in segments if s not in ("p", "ru", "en")]
+        slug = host.removesuffix("easyweek.com.ua").strip(".") or (segments[0].lower() if segments else "")
+        return f"easyweek:{slug}" if slug and slug not in ("barbershop", "ua", "ru", "blog") else ""
     if "dikidi" in host:
         found = [s for s in segments if re.fullmatch(r"\d{4,}", s)]
         return f"dikidi:{found[0]}" if found else ""
     if "treatwell" in host:
         return f"treatwell:{segments[1].lower()}" if len(segments) > 1 and segments[0] in ("place", "salon") else ""
-    labels = host.split(".")
-    if len(labels) > 2:
+    # Остальные площадки: заведение - это либо поддомен, либо первая содержательная часть пути.
+    platform = next((d for d in DOMAINS["booking"] if host == d or host.endswith("." + d)), "")
+    prefix = host.removesuffix(platform).rstrip(".")
+    if prefix and prefix not in ("w", "booking", "book", "app", "widget", "online", "my"):
         return host
-    return f"{host}/{segments[0].lower()}" if segments else ""
+    slug = next((x.lower() for x in segments if len(x) > 2 and x.lower() not in (
+        "lite", "book", "booking", "blog", "reviews", "prices", "about", "features", "catalog", "login")), "")
+    return f"{platform}/{slug}" if slug else ""
 
 
 def site_key(url: str) -> str:
@@ -186,6 +210,8 @@ def site_key(url: str) -> str:
     if classify_url(url) != "site":
         return ""
     host, segments = host_of(url), _segments(url)
+    # Языковая или мобильная версия того же сайта: ru.m15.ua = m15.ua
+    host = re.sub(r"^(?:ru|ua|uk|en|pl|m)\.(?=[^.]+\.)", "", host)
     if host.endswith(PATH_HOSTS) and segments:
         index = 1 if host == "sites.google.com" and len(segments) > 1 else 0
         return f"{host}/{segments[index].lower()}"
@@ -242,7 +268,7 @@ _CYR = {
 
 def fold(text: str) -> str:
     """Нижний регистр, латиница, без диакритики."""
-    text = "".join(_CYR.get(c, c) for c in unicodedata.normalize("NFC", text or "").lower())
+    text = "".join(_CYR.get(c, c) for c in unicodedata.normalize("NFKC", text or "").lower())
     text = unicodedata.normalize("NFKD", text)
     return "".join(c for c in text if not unicodedata.combining(c))
 

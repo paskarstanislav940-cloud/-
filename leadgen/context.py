@@ -40,13 +40,13 @@ class Context:
         return frozenset(w for name in self.city_names for w in re.findall(r"[a-z0-9]+", fold(name)))
 
     def mentions_city(self, text: str) -> bool:
-        """Учитывает падежи: у длинных названий сравнивается основа слова."""
+        """Учитывает падежи, но не прилагательные: «Киевская улица» есть во многих городах."""
         folded = fold(text)
         for name in self.city_names:
             stem = fold(name)
             if len(stem) > 5:
                 stem = stem[:-1]
-            if stem and re.search(rf"(?<![a-z]){re.escape(stem)}", folded):
+            if stem and re.search(rf"(?<![a-z]){re.escape(stem)}(?!sk)", folded):
                 return True
         return False
 

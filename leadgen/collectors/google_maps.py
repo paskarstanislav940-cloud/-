@@ -95,32 +95,52 @@ def parse_place(ctx: Context, place: dict) -> Lead | None:
 
 # --- Serper Maps ----------------------------------------------------------------
 
-def grid(box: list[float], size: int) -> list[tuple[float, float]]:
+def grid(box: list[float], size: int) -> list[list[float]]:
     south, west, north, east = box
-    return [(south + (north - south) * (i + 0.5) / size, west + (east - west) * (j + 0.5) / size)
+    lat, lon = (north - south) / size, (east - west) / size
+    return [[south + lat * i, west + lon * j, south + lat * (i + 1), west + lon * (j + 1)]
             for i in range(size) for j in range(size)]
 
 
 def run_serper(ctx: Context) -> None:
-    points = grid(ctx.geo.bbox, ctx.settings.serper_maps_grid) if ctx.geo.bbox else [None]
+    s = ctx.settings
+    tiles = grid(ctx.geo.bbox, s.serper_maps_grid) if ctx.geo.bbox else [None]
+    seen_langs: set[str] = set()
+    queue = []
     for lang, query in ctx.queries():
-        for point in points:
-            for page in range(1, (ctx.settings.pages if point else 1) + 1):
-                task = f"serper-maps:{lang}:{query}:{point}:{page}"
-                count = ctx.store.task_result(ctx.settings.job, task)
-                if count is None:
-                    body = {"q": query, "gl": ctx.settings.country.lower(), "hl": lang, "page": page}
-                    if point:
-                        body["ll"] = f"@{point[0]:.5f},{point[1]:.5f},13z"
-                    ctx.store.spend("serper", 3)  # запрос к картам стоит 3 кредита
-                    data = ctx.http.json("POST", "https://google.serper.dev/maps", delay=0.5, json=body,
-                                         headers={"X-API-KEY": ctx.settings.serper_key})
-                    places = data.get("places", [])
-                    count = len(places)
-                    leads = [x for p in places if (x := parse_serper(ctx, p))]
-                    ctx.store.save_leads(ctx.settings.job, leads, task, count)
-                if count < 20:
-                    break
+        # Дробим только главный запрос языка: остальные в основном повторяют его результаты.
+        splits = 0 if lang in seen_langs else s.serper_maps_depth
+        seen_langs.add(lang)
+        queue += [(lang, query, tile, 13, splits) for tile in tiles]
+    while queue:
+        lang, query, tile, zoom, splits = queue.pop(0)
+        full = _serper_tile(ctx, lang, query, tile, zoom)
+        if full and tile and splits:
+            queue += [(lang, query, part, zoom + 1, splits - 1) for part in split(tile)]
+
+
+def _serper_tile(ctx: Context, lang: str, query: str, tile: list[float] | None, zoom: int) -> bool:
+    """Собирает одну точку карты. True, если выдача заполнена до конца и точку стоит разделить."""
+    s = ctx.settings
+    point = ((tile[0] + tile[2]) / 2, (tile[1] + tile[3]) / 2) if tile else None
+    for page in range(1, (s.pages if point else 1) + 1):
+        where = f"{point[0]:.4f},{point[1]:.4f},{zoom}" if point else ""
+        task = f"serper-maps:{lang}:{query}:{where}:{page}"
+        count = ctx.store.task_result(s.job, task)
+        if count is None:
+            body = {"q": query, "gl": s.country.lower(), "hl": lang, "page": page}
+            if point:
+                body["ll"] = f"@{point[0]:.5f},{point[1]:.5f},{zoom}z"
+            ctx.store.spend("serper", 3)  # запрос к картам стоит 3 кредита
+            data = ctx.http.json("POST", "https://google.serper.dev/maps", delay=0.5, json=body,
+                                 headers={"X-API-KEY": s.serper_key})
+            places = data.get("places", [])
+            count = len(places)
+            leads = [x for p in places if (x := parse_serper(ctx, p))]
+            ctx.store.save_leads(s.job, leads, task, count)
+        if count < 20:
+            return False
+    return True
 
 
 def parse_serper(ctx: Context, place: dict) -> Lead | None:

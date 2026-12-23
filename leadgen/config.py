@@ -21,7 +21,7 @@ QUERIES = {
 # Площадки записи, которые реально распространены в стране.
 BOOKING_SITES = {
     "PL": ["booksy.com", "fresha.com"],
-    "UA": ["alteg.io", "booksy.com", "dikidi.net"],
+    "UA": ["bookon.ua", "easyweek.com.ua"],
     "RU": ["yclients.com", "dikidi.net"],
     "KZ": ["alteg.io", "yclients.com", "dikidi.net"],
     "BY": ["yclients.com", "dikidi.net"],
@@ -56,6 +56,7 @@ class Settings:
 
     pages: int = 3               # страниц выдачи на запрос (по 10 результатов)
     serper_maps_grid: int = 2    # сетка N x N точек поиска по карте через Serper
+    serper_maps_depth: int = 1   # сколько раз делить переполненную точку на 4 (главный запрос каждого языка)
     google_max_depth: int = 3    # сколько раз делить переполненный квадрат на 4
     verify_limit: int = 200      # у скольких лидов без сайта перепроверять это поиском
     monthly_limits: dict[str, int] = field(

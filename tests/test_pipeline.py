@@ -40,7 +40,7 @@ def test_full_run(ctx, monkeypatch):
 
     monkeypatch.setattr(ctx.http, "json", api)
     monkeypatch.setattr(pipeline, "audit_site", audit)
-    paths = pipeline.run(ctx, [])
+    paths = pipeline.finish(s, pipeline.run_city(ctx, []), s.job)
     assert [p.suffix for p in paths] == [".csv", ".xlsx"]
     rows = {r["name"]: r for r in csv.DictReader(paths[0].open(encoding="utf-8-sig"))}
     assert len(rows) == 4
@@ -64,7 +64,7 @@ def test_formula_injection(tmp_path):
     assert saved["name"].startswith("'=") and saved["phone"] == "+48500100200"
     write_xlsx([row], tmp_path / "a.xlsx")
     sheet = load_workbook(tmp_path / "a.xlsx").active
-    assert sheet["D2"].data_type == "s"
+    assert sheet["E2"].data_type == "s"
 
 
 def test_links_page(ctx):

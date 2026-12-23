@@ -9,7 +9,8 @@ from pathlib import Path
 from . import verify
 from .audit import LocalNetworkError, audit_site, site_phones
 from .collectors import COLLECTORS, importer
-from .collectors.base import Skipped
+from .collectors.base import CITY_NOTE, Skipped
+from .config import Settings
 from .context import Context
 from .dedupe import dedupe
 from .export import build_row, export
@@ -108,22 +109,46 @@ def process(ctx: Context) -> list[dict]:
 
     rows = []
     for company in companies:
+        # Адрес с карты важнее того, что город не упомянут в выдаче.
+        on_map = {"google_maps", "osm", "twogis", "import"} & set(company.sources)
+        if on_map:
+            company.notes = [x for x in company.notes if x != CITY_NOTE]
         audit = audits.get(company.website) if company.website else None
         verdict = judge(company, audit, verify.is_checked(ctx, company), s.slow_seconds)
-        rows.append(build_row(company, verdict, audit, s.msg_lang, s.sender))
-    order = {"HOT": 0, "WARM": 1, "COLD": 2}
-    rows.sort(key=lambda r: (order[r["priority"]], -r["score"], r["name"].lower()))
+        if CITY_NOTE in company.notes:
+            verdict.confidence, verdict.score = "low", max(0, verdict.score - 12)
+        rows.append(build_row(company, verdict, audit, s.msg_lang, s.sender, s.city))
     return rows
 
 
-def run(ctx: Context, imports: list[str]) -> list[Path]:
+def run_city(ctx: Context, imports: list[str]) -> list[dict]:
+    log.info("=== %s ===", ctx.settings.city)
     if imports:
         log.info("Импортировано записей: %d", importer.run(ctx, imports))
     collect(ctx)
-    rows = process(ctx)
+    return process(ctx)
+
+
+def mark_networks(rows: list[dict]) -> None:
+    """Сеть в нескольких городах - один владелец: не стоит писать ему из каждой строки."""
+    cities: dict[str, list[str]] = {}
+    keys = [{k for k in (site_key(r["website"]), r["instagram"], *r["phone"].split(", ")) if k} for r in rows]
+    for row, row_keys in zip(rows, keys):
+        for key in row_keys:
+            cities.setdefault(key, []).append(row["city"])
+    for row, row_keys in zip(rows, keys):
+        other = sorted({c for k in row_keys for c in cities[k]} - {row["city"]})
+        if other:
+            row["notes"] = "; ".join(x for x in (row["notes"], "сеть, есть также: " + ", ".join(other)) if x)
+
+
+def finish(settings: Settings, rows: list[dict], job: str) -> list[Path]:
+    mark_networks(rows)
+    order = {"HOT": 0, "WARM": 1, "COLD": 2}
+    rows.sort(key=lambda r: (order[r["priority"]], -r["score"], r["name"].lower()))
     if not rows:
         log.warning("Лидов нет. Проверьте ключи, написание города и сообщения выше.")
         return []
     counts = Counter(r["priority"] for r in rows)
     log.info("Готово: HOT %d, WARM %d, COLD %d", counts["HOT"], counts["WARM"], counts["COLD"])
-    return export(rows, ctx.settings.job, ctx.settings.format, ctx.settings.output_dir)
+    return export(rows, job, settings.format, settings.output_dir)

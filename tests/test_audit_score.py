@@ -114,3 +114,23 @@ def test_every_pain_has_text_in_every_language():
 def test_unverified_claim_is_marked():
     assert "не перепроверено" in pain_point(judge(Company(), None, checked=False), None)
     assert "не перепроверено" not in pain_point(judge(Company(), None, checked=True), None)
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_dead_domain_behind_proxy(monkeypatch, missing):
+    monkeypatch.setattr(a, "_get", lambda *x, **k: (_ for _ in ()).throw(requests.exceptions.ProxyError("502")))
+    monkeypatch.setattr(a, "domain_missing", lambda host: missing)
+    monkeypatch.setattr(a, "online", lambda: True)
+    if missing:
+        assert a.audit_site("https://ostry.pl").state == "down"
+    else:
+        with pytest.raises(a.LocalNetworkError):
+            a.audit_site("https://ostry.pl")
+
+
+@pytest.mark.parametrize("missing,state", [(True, "down"), (False, "blocked")])
+def test_dns_failure_is_double_checked(monkeypatch, missing, state):
+    monkeypatch.setattr(a, "_get", lambda *x, **k: (_ for _ in ()).throw(requests.ConnectionError("Failed to resolve")))
+    monkeypatch.setattr(a, "domain_missing", lambda host: missing)
+    monkeypatch.setattr(a, "online", lambda: True)
+    assert a.audit_site("https://ostry.pl").state == state

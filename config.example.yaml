@@ -24,3 +24,7 @@ monthly_limits:
 # Свои запросы (город добавится сам)
 # queries:
 #   pl: ["barber shop", "fryzjer męski", "strzyżenie brody"]
+
+# Плотность поиска по карте через Serper. Каждый запрос стоит 3 кредита.
+# serper_maps_grid: 2    # сетка 2 x 2 точки на город
+# serper_maps_depth: 1   # сколько раз делить переполненную точку; 2 - подробнее и дороже

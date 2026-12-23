@@ -58,7 +58,25 @@ def _serper(ctx: Context, query: str, lang: str, page: int) -> list[list[str]]:
         if exc.status != 400 or "site:" not in query or "not allowed" not in exc.body.lower():
             raise
         data = call(plain_query(query))
-    return [[x.get("link", ""), x.get("title", ""), x.get("snippet", "")] for x in data.get("organic", [])]
+    rows = []
+    for item in data.get("organic", []):
+        title, shown = item.get("title", ""), item.get("displayedLink", "")
+        rows.append([real_url(item.get("link", ""), title, shown, query), title,
+                     f"{item.get('snippet', '')} {shown}".strip()])
+    return rows
+
+
+def real_url(url: str, title: str, shown: str, query: str) -> str:
+    """Иногда вместо адреса приходит непрозрачная ссылка google.com/goto.
+    Тогда аккаунт берём из заголовка «Название (@account)», а сайт - из показанного адреса."""
+    if "google.com/goto" not in url:
+        return url
+    handle = re.search(r"\(@([\w.]+)\)", title)
+    for social in ("instagram", "facebook"):
+        if social in query and handle:
+            return f"https://www.{social}.com/{handle.group(1)}/"
+    match = re.match(r"https?://[^\s›/]+", shown)
+    return match.group() if match else ""
 
 
 def plain_query(query: str) -> str:

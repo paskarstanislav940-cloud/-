@@ -18,7 +18,7 @@ from .scoring import Verdict
 
 # колонка -> ширина в Excel
 COLUMNS = {
-    "priority": 10, "score": 8, "confidence": 12, "name": 30, "pain_point": 45, "first_message": 70,
+    "priority": 10, "score": 8, "confidence": 12, "city": 14, "name": 30, "pain_point": 45, "first_message": 70,
     "offer": 16, "channel": 13, "contact_url": 34, "phone": 18, "email": 26, "instagram": 34, "facebook": 30,
     "website": 32, "booking_page": 32, "other_links": 30, "address": 34, "rating": 8, "reviews": 9,
     "followers": 10, "locations": 10, "http_status": 11, "ssl": 8, "mobile": 9, "online_booking": 16,
@@ -44,17 +44,20 @@ def contact(company: Company) -> tuple[str, str]:
         return "Facebook", company.facebook
     if company.phones:
         return "Звонок", f"tel:{company.phones[0]}"
+    if company.booking:
+        return "Контакты в карточке", company.booking[0]
     return "", ""
 
 
-def build_row(company: Company, verdict: Verdict, audit: Audit | None, lang: str, sender: str) -> dict:
+def build_row(company: Company, verdict: Verdict, audit: Audit | None, lang: str, sender: str,
+              city: str = "") -> dict:
     channel, contact_url = contact(company)
     booking = {"yes": "есть", "no": "нет", "unknown": ""}[audit.booking] if audit else ""
     if audit and audit.booking_via:
         booking += f" ({audit.booking_via})"
     return {
         "priority": verdict.priority, "score": verdict.score, "confidence": verdict.confidence,
-        "name": company.name, "pain_point": pain_point(verdict, audit),
+        "city": city, "name": company.name, "pain_point": pain_point(verdict, audit),
         "first_message": first_message(company, verdict, audit, lang, sender),
         "offer": verdict.offer, "channel": channel, "contact_url": contact_url,
         "phone": ", ".join(company.phones), "email": ", ".join(company.emails),
@@ -90,7 +93,7 @@ def write_csv(rows: list[dict], path: Path) -> None:
 def write_xlsx(rows: list[dict], path: Path) -> None:
     book = Workbook(write_only=True)
     sheet = book.create_sheet("Лиды")
-    sheet.freeze_panes = "E2"
+    sheet.freeze_panes = "F2"
     sheet.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}{len(rows) + 1}"
     for i, width in enumerate(COLUMNS.values(), 1):
         sheet.column_dimensions[get_column_letter(i)].width = width

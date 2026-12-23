@@ -9,13 +9,18 @@ from ..normalize import classify_url, clean_url, find_emails, find_phones, insta
 from ..search import Hit
 from .base import CITY_NOTE, run_serp
 
-_COUNT = r"(\d[\d.,\s]*)\s*([KkMm]|тыс\.?|млн|tys\.?|mln)?"
+_COUNT = r"(?<!\d)(\d{1,3}(?:[ .,]\d{3})+(?!\d)|\d{1,7}(?:[.,]\d+)?)(?!\d)\s*([KkMm]|т[ыи]с\.?|млн|tys\.?|mln)?"
 _FOLLOWERS = re.compile(
     _COUNT + r"\+?\s*(?:followers|подписчик|підписник|читач|obserwuj)", re.I)
 
+_FOLLOWERS_LABEL = re.compile(
+    r"(?:followers|подписчик\w*|підписник\w*|obserwuj\w*)\s*:\s*(?:\D{0,12}?)" + _COUNT, re.I)
+
 
 def followers(text: str) -> int | None:
-    match = _FOLLOWERS.search((text or "").replace("\xa0", " "))
+    text = (text or "").replace("\xa0", " ")
+    # «12.5K Followers» либо «Підписників: понад 440»
+    match = _FOLLOWERS.search(text) or _FOLLOWERS_LABEL.search(text)
     if not match:
         return None
     number, unit = match.group(1).strip(), (match.group(2) or "").lower()
