@@ -179,3 +179,19 @@ def test_open_result_falls_back_to_last_table(tmp_path, monkeypatch):
         (tmp_path / f"vacancies_2026-01-{day}_10-00-00.xlsx").touch()
     p.open_result([], tmp_path)
     assert opened == [["xdg-open", str(tmp_path / "vacancies_2026-01-02_10-00-00.xlsx")]]
+
+
+def test_freelancehunt_needs_token_then_uses_api(monkeypatch):
+    monkeypatch.setenv("FREELANCEHUNT_TOKEN", "")
+    assert p.collect(None, {"sources": {"freelancehunt": {"enabled": True}}}, None) == []
+
+    class Http:
+        def get(self, url, params, headers):
+            assert headers["Authorization"] == "Bearer t"
+            data = [{"attributes": {"name": "Тексты", "description": "Блог", "budget": {"amount": 900, "currency": "UAH"},
+                                    "employer": {"login": "ann"}, "published_at": "2026-12-20T10:00:00+02:00"},
+                     "links": {"self": {"web": "https://freelancehunt.com/project/1.html"}}}]
+            return type("R", (), {"json": lambda self: {"data": data}})()
+    monkeypatch.setenv("FREELANCEHUNT_TOKEN", "t")
+    v = p.collect(Http(), {"sources": {"freelancehunt": {"enabled": True, "pages": 1}}}, None)[0]
+    assert (v.budget, v.company, v.remote) == ("900 UAH", "ann", True)

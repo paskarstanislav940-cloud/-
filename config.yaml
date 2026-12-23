@@ -30,7 +30,7 @@ output:
 
 # ===== Сеть =====
 network:
-  delay_seconds: [2, 5]   # случайная пауза между запросами к одному сайту
+  delay_seconds: [1.5, 3]   # случайная пауза между запросами к одному сайту
   timeout: 30
   retries: 3
 
@@ -40,12 +40,12 @@ sources:
     enabled: true
     keywords: [Python, Copywriter, Content, Support, "Data Entry", "Prompt Engineer"]
 
-  freelancehunt:      # с FREELANCEHUNT_TOKEN берёт API, без него читает сайт
+  freelancehunt:      # работает через API, нужен бесплатный FREELANCEHUNT_TOKEN; без него пропускается
     enabled: true
     pages: 3
 
-  workua:
-    enabled: true
+  workua:             # выключен: сайт не пускает скрипты (HTTP 403)
+    enabled: false
     queries: [копірайтер, контент-менеджер, перекладач, "оператор чату", модератор, "python developer"]
     pages: 1
 

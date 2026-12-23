@@ -122,6 +122,10 @@ class SourceBlocked(RuntimeError):
     """Сайт отказал в доступе или показал капчу. Обойти это скрипт не пытается."""
 
 
+class SourceSkipped(RuntimeError):
+    """Источнику не хватает настройки, это не ошибка."""
+
+
 class Http:
     """requests с паузами, повторами и понятными ошибками."""
 
@@ -187,7 +191,9 @@ def read_rss(http: Http, url: str, params: dict | None = None) -> list[dict[str,
 # Каждый источник: функция (http, настройки) -> поток Vacancy.
 
 def fetch_djinni(http: Http, cfg: dict) -> Iterable[Vacancy]:
-    for keyword in cfg.get("keywords", []):
+    keywords = cfg.get("keywords", [])
+    for i, keyword in enumerate(keywords, 1):
+        log.info("Djinni, запрос %d из %d: %s", i, len(keywords), keyword)
         params = {"all_keywords": keyword, "employment": "remote"}
         for item in read_rss(http, "https://djinni.co/jobs/rss/", params):
             yield Vacancy(title=item.get("title", ""), url=item.get("link", ""), source="Djinni",
@@ -199,38 +205,23 @@ def fetch_djinni(http: Http, cfg: dict) -> Iterable[Vacancy]:
 def fetch_freelancehunt(http: Http, cfg: dict) -> Iterable[Vacancy]:
     token = os.getenv("FREELANCEHUNT_TOKEN", "").strip()
     pages = range(1, cfg.get("pages", 3) + 1)
-    if token:
-        for page in pages:
-            data = http.get("https://api.freelancehunt.com/v2/projects",
-                            params={"page[number]": page},
-                            headers={"Authorization": f"Bearer {token}"}).json().get("data", [])
-            for row in data:
-                a = row.get("attributes", {})
-                budget, employer = a.get("budget") or {}, a.get("employer") or {}
-                link = ((row.get("links") or {}).get("self") or {}).get("web", "")
-                yield Vacancy(
-                    title=a.get("name", ""), url=link, source="Freelancehunt",
-                    description=clean(a.get("description_html") or a.get("description") or ""),
-                    company=employer.get("login", ""),
-                    budget=f"{budget['amount']} {budget.get('currency', '')}".strip()
-                    if budget.get("amount") else "",
-                    published=parse_date(a.get("published_at")), remote=True)
-        return
+    if not token:
+        raise SourceSkipped("пропущен, нужен бесплатный токен: Настройки -> Ключи -> Freelancehunt")
     for page in pages:
-        soup = http.soup("https://freelancehunt.com/projects", params={"page": page})
-        links = soup.select('a[href*="/project/"][href$=".html"]')
-        seen: set[str] = set()
-        for a in links:
-            url, title = urljoin("https://freelancehunt.com/", a["href"]), a.get_text(" ", strip=True)
-            if url in seen or not title:
-                continue
-            seen.add(url)
-            row = a.find_parent("tr")
-            price = row.select_one(".price") if row else None
-            yield Vacancy(title=title, url=url, source="Freelancehunt",
-                          description=clean(str(row)) if row else "",
-                          budget=price.get_text(" ", strip=True) if price else "",
-                          remote=True, needs_details=True)
+        data = http.get("https://api.freelancehunt.com/v2/projects",
+                        params={"page[number]": page},
+                        headers={"Authorization": f"Bearer {token}"}).json().get("data", [])
+        for row in data:
+            a = row.get("attributes", {})
+            budget, employer = a.get("budget") or {}, a.get("employer") or {}
+            link = ((row.get("links") or {}).get("self") or {}).get("web", "")
+            yield Vacancy(
+                title=a.get("name", ""), url=link, source="Freelancehunt",
+                description=clean(a.get("description_html") or a.get("description") or ""),
+                company=employer.get("login", ""),
+                budget=f"{budget['amount']} {budget.get('currency', '')}".strip()
+                if budget.get("amount") else "",
+                published=parse_date(a.get("published_at")), remote=True)
 
 
 def fetch_workua(http: Http, cfg: dict) -> Iterable[Vacancy]:
@@ -258,7 +249,8 @@ LABEL_LINE_RE = re.compile(r"\W*(?:віддалено|удал[её]нно|он�
 
 
 def fetch_telegram(http: Http, cfg: dict) -> Iterable[Vacancy]:
-    for channel in cfg.get("channels", []):
+    channels = cfg.get("channels", [])
+    for i, channel in enumerate(channels, 1):
         name = channel.strip().lstrip("@").rsplit("/", 1)[-1]
         try:
             posts, before = [], None
@@ -273,6 +265,7 @@ def fetch_telegram(http: Http, cfg: dict) -> Iterable[Vacancy]:
         except (requests.RequestException, SourceBlocked) as exc:
             log.warning("Telegram @%s: %s", name, exc)
             continue
+        log.info("Telegram, канал %d из %d: @%s, постов %d", i, len(channels), name, len(posts))
         if not posts:
             log.warning("Telegram @%s: постов нет (канала нет или веб-просмотр закрыт)", name)
         for post in posts:
@@ -367,7 +360,6 @@ SOURCES: dict[str, Callable[[Http, dict], Iterable[Vacancy]]] = {
 
 # Где искать полный текст на странице вакансии, если в списке он краткий.
 DETAIL_SELECTORS = {"Work.ua": "#job-description",
-                    "Freelancehunt": "#project-description, .project-description, .linkify-marker",
                     "LinkedIn": ".show-more-less-html__markup, .description__text"}
 
 
@@ -811,13 +803,16 @@ def collect(http: Http, cfg: dict, only: list[str] | None) -> list[Vacancy]:
             continue
         found: list[Vacancy] = []
         failed = True
+        log.info("%s: проверяю…", name)
         try:
             for v in fetch(http, source_cfg):
                 found.append(v)
             failed = False
         except SourceBlocked as exc:
-            hint = ". Поможет FREELANCEHUNT_TOKEN в .env" if name == "freelancehunt" else ""
-            log.warning("%s: %s%s", name, exc, hint)
+            log.warning("%s: %s. Источник можно отключить в настройках", name, exc)
+        except SourceSkipped as exc:
+            log.info("%s: %s", name, exc)
+            continue
         except Exception as exc:  # сбой одного сайта не должен останавливать остальные
             log.error("%s: %s: %s", name, type(exc).__name__, exc)
             log.debug("Подробности", exc_info=True)
