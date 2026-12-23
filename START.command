@@ -18,4 +18,4 @@ if ! cmp -s requirements.txt .venv/installed.txt; then
     cp requirements.txt .venv/installed.txt
 fi
 [ -f .env ] || cp .env.example .env
-.venv/bin/python vacancy_parser.py --open || fail
+.venv/bin/python web.py || fail

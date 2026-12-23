@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вакансии для работы с Claude</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef1f4,#14181d);--panel:light-dark(#fff,#1c2229);--line:light-dark(#d5dbe2,#323b46);
+ --ink:light-dark(#17212b,#e8edf2);--soft:light-dark(#566270,#9eabb9);--sel:light-dark(#e3ecfb,#243349);
+ --accent:light-dark(#1f56b8,#8db5ff);--on-accent:light-dark(#fff,#0f1a2b);
+ --good:light-dark(#17693f,#74d3a0);--mid:light-dark(#8a5300,#eab765);--bad:light-dark(#a92b20,#ff9c90)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+ font:16px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,input:not([type=checkbox]),textarea{border:1px solid var(--line);background:var(--panel);border-radius:6px}
+button{padding:7px 14px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.6;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+input:not([type=checkbox]),select{padding:7px 10px;min-width:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;gap:10px;align-items:center;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0 auto 0 0}
+#progress{padding:9px 20px;background:var(--sel);border-bottom:1px solid var(--line);font-size:15px}
+#progress.error{color:var(--bad)}
+#progress summary{cursor:pointer;overflow-wrap:anywhere}
+#log{margin:8px 0 4px;max-height:190px;overflow:auto;font:13px/1.5 Consolas,ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(330px,430px) 1fr}
+#left{display:flex;min-width:0;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+nav{display:flex;padding:0 10px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:11px 7px 8px;font-size:15px;color:var(--soft)}
+nav button[aria-pressed=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+nav span{font-weight:400;font-variant-numeric:tabular-nums}
+#filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+#q{grid-column:1/-1}
+#list{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+#list button{display:grid;grid-template-columns:40px 1fr;gap:2px 10px;width:100%;text-align:left;white-space:normal;
+ border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px;background:none}
+#list button:hover{background:var(--bg)}
+#list button[aria-current=true]{background:var(--sel)}
+#list button:focus-visible{outline-offset:-2px}
+.score{font-size:21px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}
+.AI-ONLY{color:var(--good)}.HYBRID{color:var(--mid)}
+.name{font-weight:600;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{grid-column:2;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.empty{padding:36px 24px;color:var(--soft);max-width:46ch}
+#detail{overflow:auto;padding:28px clamp(16px,4vw,48px) 48px}
+#detail article{max-width:760px}
+#detail h2{font-size:25px;line-height:1.25;margin:0 0 6px;overflow-wrap:anywhere;text-wrap:balance}
+#detail h3{font-size:16px;margin:0 0 4px}
+#detail p{margin:0}
+.fit{margin:16px 0 20px!important}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:26px 0;padding:18px 0;border-block:1px solid var(--line)}
+textarea{width:100%;padding:12px;resize:vertical}
+#draft{min-height:200px;margin:6px 0 10px;line-height:1.55;field-sizing:content}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px!important}
+details.desc{margin-top:28px}details.desc summary{cursor:pointer;font-weight:600}
+#back{display:none;margin-bottom:16px}
+dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:10px;
+ background:var(--panel);color:var(--ink);padding:0}
+dialog::backdrop{background:#0008}
+dialog form{padding:22px 24px}
+dialog h2{margin:0 0 14px;font-size:21px}
+fieldset{border:0;border-top:1px solid var(--line);margin:18px 0 0;padding:14px 0 0;display:grid;gap:12px;min-width:0}
+legend{float:left;font-weight:650;font-size:17px;padding:0;margin-bottom:2px}
+label.f{display:grid;gap:4px}
+label.f small,.hint{color:var(--soft);font-size:14px}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.checks label,.check{display:flex;gap:8px;align-items:baseline}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+.err{color:var(--bad);margin:12px 0 0}
+#toast{position:fixed;left:50%;bottom:22px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;
+ display:flex;gap:14px;align-items:center;max-width:calc(100vw - 24px)}
+#toast button{background:none;border:0;padding:0;text-decoration:underline;font-weight:600}
+@media(max-width:800px){
+ header{padding:10px 12px;flex-wrap:wrap}h1{flex-basis:100%}
+ header .main{flex:1}
+ main{grid-template-columns:minmax(0,1fr)}#left{border:0}
+ #detail{display:none}body.open #detail{display:block}body.open #left{display:none}
+ #back{display:inline-block}.split,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Вакансии для работы с Claude</h1>
+ <button id="settingsBtn">Настройки</button>
+ <button id="exportBtn">Скачать Excel</button>
+ <button id="runBtn" class="main">Найти вакансии</button>
+</header>
+<details id="progress" hidden><summary id="progressText" role="status"></summary><div id="log"></div></details>
+<main>
+ <section id="left" aria-label="Список вакансий">
+  <nav id="tabs"></nav>
+  <div id="filters">
+   <input id="q" type="search" placeholder="Поиск по названию и описанию" aria-label="Поиск">
+   <select id="fStatus" aria-label="Статус"><option value="">Любая пригодность</option><option>AI-ONLY</option><option>HYBRID</option></select>
+   <select id="fSource" aria-label="Источник"></select>
+  </div>
+  <ul id="list"></ul>
+ </section>
+ <section id="detail" aria-label="Вакансия"></section>
+</main>
+
+<dialog id="runDlg" aria-labelledby="runTitle"><form method="dialog">
+ <h2 id="runTitle">Найти вакансии</h2>
+ <div style="display:grid;gap:14px">
+  <label class="check"><input type="checkbox" id="useAi"><span>Оценивать через Claude<br><span class="hint" id="aiHint"></span></span></label>
+  <label class="check"><input type="checkbox" id="rescore"><span>Оценить заново и то, что уже находили<br><span class="hint">Нужно, например, после подключения Claude. Ваши отметки сохранятся.</span></span></label>
+ </div>
+ <p class="err" id="runErr" hidden></p>
+ <div class="foot"><button value="cancel">Отмена</button><button type="button" class="main" id="runGo">Начать поиск</button></div>
+</form></dialog>
+
+<dialog id="setDlg" aria-labelledby="setTitle"><form id="setForm">
+ <h2 id="setTitle">Настройки</h2>
+ <fieldset style="border:0;margin:0;padding:0"><legend>О вас</legend>
+  <label class="f">Имя<input name="name" autocomplete="off"></label>
+  <label class="f">Опыт и чем занимаетесь<textarea name="about" rows="3"></textarea><small>Claude берёт для откликов только эти факты, поэтому пишите правду.</small></label>
+  <label class="f">Ссылка на портфолио<input name="portfolio_url" type="url" placeholder="https://"></label>
+ </fieldset>
+ <fieldset><legend>Ключи</legend>
+  <label class="f">Claude API<input name="ANTHROPIC_API_KEY" type="password" autocomplete="off"><small>Создаётся на platform.claude.com. Хранится только в файле .env на этом компьютере. Оплачивается отдельно от подписки.</small></label>
+  <label class="f">Freelancehunt<input name="FREELANCEHUNT_TOKEN" type="password" autocomplete="off"><small>Необязательно: с ним Freelancehunt отдаёт проекты надёжнее.</small></label>
+ </fieldset>
+ <fieldset><legend>Где искать</legend>
+  <div class="checks" id="srcChecks"></div>
+  <p class="hint" style="margin:0">LinkedIn и Upwork запрещают автосбор и часто показывают капчу. Upwork нужен отдельный браузер, см. README.</p>
+  <label class="f">Telegram-каналы<textarea name="channels" rows="5"></textarea><small>По одному в строке, без @.</small></label>
+  <div class="two">
+   <label class="f">Запросы для Djinni<textarea name="djinni" rows="5"></textarea></label>
+   <label class="f">Запросы для Work.ua<textarea name="workua" rows="5"></textarea></label>
+  </div>
+ </fieldset>
+ <fieldset><legend>Фильтры</legend>
+  <div class="checks" id="langChecks"></div>
+  <div class="checks" id="exChecks"></div>
+  <label class="f">Стоп-слова<textarea name="exclude_words" rows="2"></textarea><small>По одному в строке.</small></label>
+  <div class="two">
+   <label class="f">Не старше, дней<input name="max_age_days" type="number" min="1" max="365" required></label>
+   <label class="f">Оценок Claude за поиск<input name="max_per_run" type="number" min="1" max="500" required></label>
+  </div>
+ </fieldset>
+ <p class="err" id="setErr" role="alert" hidden></p>
+ <div class="foot"><button type="button" id="setCancel">Отмена</button><button class="main">Сохранить</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
+const TABS = {new: 'Новые', saved: 'Избранное', applied: 'Отправлено', hidden: 'Скрытые'};
+const SRC = {djinni: 'Djinni', freelancehunt: 'Freelancehunt', workua: 'Work.ua', telegram: 'Telegram', weworkremotely: 'We Work Remotely', remotive: 'Remotive', linkedin: 'LinkedIn', upwork: 'Upwork'};
+const EX = {voice_calls: 'Без звонков', office: 'Без офиса', physical: 'Без личного присутствия', dating: 'Без дейтинг-чатов'};
+let items = [], tab = 'new', selected = null, settings = null, polling = false;
+
+async function api(path, body) {
+  let resp;
+  try {
+    resp = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Vacancy-Parser': '1'}, body: JSON.stringify(body)});
+  } catch { throw new Error('Сайт остановлен. Запустите START ещё раз и обновите страницу.'); }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.error || 'Ошибка ' + resp.status);
+  return data;
+}
+let toastTimer;
+function toast(text, undo) {
+  $('toast').replaceChildren(text); if (undo) $('toast').append(el('button', {textContent: 'Отменить', onclick: () => { $('toast').hidden = true; undo(); }}));
+  $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 6000);
+}
+const ago = iso => { if (!iso) return ''; const d = Math.floor((Date.now() - new Date(iso)) / 864e5); return d <= 0 ? 'сегодня' : d === 1 ? 'вчера' : d + ' дн. назад'; };
+const dots = (...a) => a.filter(Boolean).join(', ');
+
+function visible() {
+  const q = $('q').value.trim().toLowerCase(), st = $('fStatus').value, src = $('fSource').value;
+  return items.filter(v => v.mark === tab && (!st || v.status === st) && (!src || v.source === src) &&
+    (!q || (v.title + ' ' + v.company + ' ' + v.description).toLowerCase().includes(q)));
+}
+function render() {
+  $('tabs').replaceChildren(...Object.entries(TABS).map(([k, name]) => {
+    const b = el('button', {onclick: () => { tab = k; selected = null; render(); }}, name + ' ', el('span', {textContent: items.filter(v => v.mark === k).length}));
+    b.setAttribute('aria-pressed', k === tab); return b; }));
+  const src = $('fSource').value, names = [...new Set(items.map(v => v.source))].sort();
+  $('fSource').replaceChildren(el('option', {value: '', textContent: 'Все источники'}), ...names.map(n => el('option', {textContent: n})));
+  $('fSource').value = names.includes(src) ? src : '';
+  $('exportBtn').disabled = !items.some(v => v.mark === tab);
+  const list = visible();
+  if (!list.some(v => v.id === selected)) { selected = matchMedia('(min-width:801px)').matches ? list[0]?.id ?? null : null; }
+  $('list').replaceChildren(...list.map(v => {
+    const b = el('button', {onclick: () => { selected = v.id; mark(); detail(); document.body.classList.add('open'); $('detail').scrollTop = 0; }},
+      el('span', {className: 'score ' + v.status, textContent: v.ai_fit_score}), el('span', {className: 'name', textContent: v.title}),
+      el('span', {className: 'meta', textContent: dots(v.budget_or_salary, v.source, ago(v.published))}));
+    b.dataset.id = v.id; return el('li', {}, b); }));
+  if (!list.length) $('list').append(el('li', {className: 'empty', textContent:
+    !items.length ? 'Вакансий пока нет. Нажмите «Найти вакансии», поиск займёт 2–3 минуты.' :
+    items.some(v => v.mark === tab) ? 'Под эти фильтры ничего не подходит.' :
+    {new: 'Новые вакансии разобраны. Запустите поиск ещё раз.', saved: 'Сюда попадут вакансии, которые вы добавите в избранное.', applied: 'Сюда попадут вакансии, на которые вы откликнулись.', hidden: 'Скрытых вакансий нет.'}[tab]}));
+  mark(); detail();
+}
+const mark = () => $('list').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.id === selected));
+
+async function setMark(v, value, undoing = false) {
+  const old = v.mark, list = visible(), next = list[list.indexOf(v) + 1] || list[list.indexOf(v) - 1];
+  try { await api('/api/vacancies', {id: v.id, field: 'mark', value}); } catch (e) { return toast(e.message); }
+  v.mark = value;
+  if (undoing) { tab = value; selected = v.id; }
+  else if (matchMedia('(min-width:801px)').matches) selected = next?.id ?? null; else { selected = null; document.body.classList.remove('open'); }
+  render(); undoing ? toast('Возвращено: ' + TABS[value]) : toast('Перемещено: ' + TABS[value], () => setMark(v, old, true));
+}
+let saveTimer, pending = null;
+async function flush() {
+  clearTimeout(saveTimer); if (!pending) return; const v = pending; pending = null;
+  try { await api('/api/vacancies', {id: v.id, field: 'proposal_draft', value: v.proposal_draft}); } catch (e) { pending = v; toast('Отклик не сохранён. ' + e.message); }
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Отклик скопирован'); }
+  catch { $('draft').select(); toast('Нажмите Ctrl+C: браузер не дал скопировать сам'); }
+}
+function detail() {
+  flush();
+  const v = items.find(x => x.id === selected);
+  if (!v) { document.body.classList.remove('open'); $('detail').replaceChildren(); return; }
+  const draft = el('textarea', {id: 'draft', value: v.proposal_draft, oninput: () => { v.proposal_draft = draft.value; pending = v; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700); }, onblur: flush});
+  draft.setAttribute('aria-label', 'Черновик отклика');
+  const link = () => { if (/^https?:\/\//i.test(v.url)) window.open(v.url, '_blank', 'noopener,noreferrer'); };
+  const move = (k, text) => v.mark === k ? null : el('button', {textContent: text, onclick: () => setMark(v, k)});
+  $('detail').replaceChildren(el('article', {},
+    el('button', {id: 'back', textContent: '← К списку', onclick: () => document.body.classList.remove('open')}),
+    el('h2', {textContent: v.title}),
+    el('p', {className: 'hint', textContent: dots(v.company, v.budget_or_salary || 'бюджет не указан', v.source, ago(v.published))}),
+    el('p', {className: 'fit'}, el('strong', {className: v.status, textContent: `${v.status}, ${v.ai_fit_score} из 100`}),
+      el('span', {className: 'hint', textContent: v.scored_by === 'claude' ? '. Оценил Claude.' : '. Грубая оценка по правилам, без Claude.'})),
+    el('div', {className: 'acts'}, el('button', {className: 'main', textContent: 'Открыть вакансию', onclick: link}),
+      move('new', 'Вернуть в новые'), move('saved', 'В избранное'), move('applied', 'Отклик отправлен'), move('hidden', 'Скрыть')),
+    el('div', {className: 'split'}, el('div', {}, el('h3', {textContent: 'Сделает Claude'}), el('p', {textContent: v.what_claude_does})),
+      el('div', {}, el('h3', {textContent: 'Останется вам'}), el('p', {textContent: v.what_i_do}))),
+    el('h3', {textContent: 'Черновик отклика'}), draft,
+    el('div', {className: 'acts'}, el('button', {textContent: 'Скопировать отклик', onclick: () => copy(draft.value)})),
+    el('details', {className: 'desc', open: true}, el('summary', {textContent: 'Текст объявления'}), el('p', {className: 'text', textContent: v.description}))));
+}
+
+async function load() { items = await api('/api/vacancies'); render(); }
+async function poll(wasRunning) {
+  if (polling && !wasRunning) return; polling = true;
+  let s; try { s = await api('/api/run'); } catch (e) { polling = false; $('runBtn').disabled = false; $('runBtn').textContent = 'Найти вакансии'; $('progress').hidden = false; $('progress').className = 'error'; $('progressText').textContent = e.message; return; }
+  const box = $('log'), stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  box.textContent = s.log.join('\n'); if (stick) box.scrollTop = box.scrollHeight;
+  $('runBtn').disabled = s.running; $('runBtn').textContent = s.running ? 'Идёт поиск…' : 'Найти вакансии';
+  if (s.running || wasRunning) { $('progress').hidden = false; $('progress').className = s.error ? 'error' : '';
+    $('progressText').textContent = s.error ? 'Поиск остановился: ' + s.error : s.running ? 'Ищу. ' + (s.log.at(-1) || 'Обхожу сайты…') : (s.log.at(-1) || 'Готово'); }
+  if (s.running) return setTimeout(() => poll(true), 1500);
+  polling = false; if (wasRunning) { await flush(); await load(); }
+}
+
+const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
+const checks = (box, map, on) => $(box).replaceChildren(...Object.entries(map).map(([k, t]) => el('label', {}, el('input', {type: 'checkbox', value: k, checked: on(k)}), t)));
+const picked = box => [...$(box).querySelectorAll('input:checked')].map(i => i.value);
+async function getSettings() { return settings = await api('/api/settings'); }
+$('settingsBtn').onclick = async () => {
+  let s; try { s = await getSettings(); } catch (e) { return toast(e.message); }
+  const f = $('setForm').elements;
+  for (const k of ['name', 'about', 'portfolio_url']) f[k].value = s.profile[k];
+  for (const k of ['channels', 'djinni', 'workua', 'exclude_words']) f[k].value = s[k].join('\n');
+  for (const k of ['max_age_days', 'max_per_run']) f[k].value = s[k];
+  for (const k in s.keys) { f[k].value = ''; f[k].placeholder = s.keys[k] ? 'Сохранён. Вставьте новый, чтобы заменить' : 'Не задан'; }
+  checks('srcChecks', SRC, k => s.sources[k]); checks('langChecks', {RU: 'Русский', UA: 'Украинский', EN: 'Английский'}, k => s.languages.includes(k)); checks('exChecks', EX, k => s.exclude.includes(k));
+  $('setErr').hidden = true; $('setDlg').showModal();
+};
+$('setCancel').onclick = () => $('setDlg').close();
+$('setForm').onsubmit = async e => {
+  e.preventDefault(); const f = e.target.elements, on = picked('srcChecks');
+  try {
+    settings = await api('/api/settings', {profile: {name: f.name.value, about: f.about.value, portfolio_url: f.portfolio_url.value},
+      keys: {ANTHROPIC_API_KEY: f.ANTHROPIC_API_KEY.value, FREELANCEHUNT_TOKEN: f.FREELANCEHUNT_TOKEN.value},
+      sources: Object.fromEntries(on.map(k => [k, true])), languages: picked('langChecks'), exclude: picked('exChecks'),
+      channels: lines(f.channels.value), djinni: lines(f.djinni.value), workua: lines(f.workua.value), exclude_words: lines(f.exclude_words.value),
+      max_age_days: f.max_age_days.value, max_per_run: f.max_per_run.value});
+    $('setDlg').close(); toast('Настройки сохранены. Они подействуют при следующем поиске.');
+  } catch (err) { $('setErr').textContent = err.message; $('setErr').hidden = false; }
+};
+$('runBtn').onclick = async () => {
+  let s; try { s = await getSettings(); } catch (e) { return toast(e.message); }
+  const key = s.keys.ANTHROPIC_API_KEY; $('useAi').checked = key; $('useAi').disabled = !key; $('rescore').checked = false; $('runErr').hidden = true;
+  $('aiHint').textContent = key ? `Платно: до ${s.max_per_run} вакансий, примерно 2–4 цента за каждую.` : 'Сначала добавьте ключ Claude API в настройках. Пока оценка будет грубой, по правилам.';
+  $('runDlg').showModal();
+};
+$('runGo').onclick = async () => {
+  try { await api('/api/run', {use_ai: $('useAi').checked, rescore: $('rescore').checked}); $('runDlg').close(); poll(true); }
+  catch (e) { $('runErr').textContent = e.message; $('runErr').hidden = false; }
+};
+$('exportBtn').onclick = async () => { await flush(); location.href = '/export.xlsx?mark=' + tab; };
+$('q').oninput = $('fStatus').onchange = $('fSource').onchange = render;
+load().catch(e => toast(e.message)); poll();
+</script>
+</body>
+</html>

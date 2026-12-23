@@ -676,6 +676,11 @@ class SeenStore:
         self.db.execute("CREATE TABLE IF NOT EXISTS seen (url TEXT PRIMARY KEY, fingerprint TEXT, "
                         "title TEXT, source TEXT, score INTEGER, seen_at TEXT)")
         self.db.execute("CREATE INDEX IF NOT EXISTS seen_fp ON seen(fingerprint)")
+        # Подходящие вакансии для сайта. mark: new, saved, applied, hidden.
+        self.db.execute("CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY, " +
+                        ", ".join(f"{c} {'INTEGER' if c == 'ai_fit_score' else 'TEXT'}" for c in COLUMNS) +
+                        ", description TEXT, published TEXT, scored_by TEXT, found_at TEXT, "
+                        "mark TEXT NOT NULL DEFAULT 'new')")
 
     def has(self, v: Vacancy) -> bool:
         return self.db.execute("SELECT 1 FROM seen WHERE url=? OR fingerprint=? LIMIT 1",
@@ -686,6 +691,34 @@ class SeenStore:
         with self.db:
             self.db.executemany("INSERT OR REPLACE INTO seen VALUES (?,?,?,?,?,?)",
                                 [(v.key, fp, v.title, v.source, score, now) for v, fp, score in rows])
+
+    def save_results(self, rows: list[dict], rejected_ids: list[str]) -> None:
+        """Повторная оценка обновляет балл, но не трогает отметки и отклики, с которыми уже работали."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        fields = ["id", *COLUMNS, "description", "published", "scored_by", "found_at"]
+        updates = ", ".join(f"{f}=excluded.{f}" for f in fields if f not in ("id", "proposal_draft", "found_at"))
+        with self.db:
+            self.db.executemany(
+                f"INSERT INTO results ({', '.join(fields)}) VALUES ({', '.join('?' * len(fields))}) "
+                f"ON CONFLICT(id) DO UPDATE SET {updates}, proposal_draft="
+                "CASE WHEN mark='new' THEN excluded.proposal_draft ELSE proposal_draft END",
+                [[{**r, "found_at": now}[f] for f in fields] for r in rows])
+            self.db.executemany("DELETE FROM results WHERE id=? AND mark='new'", [(i,) for i in rejected_ids])
+
+    def results(self) -> list[dict]:
+        cur = self.db.execute("SELECT * FROM results ORDER BY ai_fit_score DESC, found_at DESC, title")
+        names = [c[0] for c in cur.description]
+        return [dict(zip(names, row)) for row in cur]
+
+    def update_result(self, item_id: str, field: str, value: str) -> bool:
+        if field not in ("mark", "proposal_draft"):
+            raise ValueError(field)
+        with self.db:
+            return self.db.execute(f"UPDATE results SET {field}=? WHERE id=?", (value, item_id)).rowcount > 0
+
+    def forget_seen(self) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM seen")
 
     def close(self) -> None:
         self.db.close()
@@ -813,7 +846,8 @@ def make_scorer(cfg: dict, no_ai: bool) -> ClaudeScorer | None:
 
 
 def run(cfg: dict, *, only: list[str] | None = None, no_ai: bool = False,
-        base_dir: Path = BASE_DIR, http: Http | None = None) -> list[Path]:
+        base_dir: Path = BASE_DIR, http: Http | None = None, site: bool = False) -> list[Path]:
+    """site=True: запуск с сайта, результат остаётся в базе, файлы не создаются."""
     http = http or Http(cfg.get("network") or {})
     store = SeenStore(base_dir / "data" / "seen.sqlite")
     try:
@@ -849,7 +883,7 @@ def run(cfg: dict, *, only: list[str] | None = None, no_ai: bool = False,
         if scorer and len(candidates) > limit:
             log.info("Лимит %d оценок за запуск, ещё %d останутся на следующий", limit, len(candidates) - limit)
             candidates = candidates[:limit]
-        rows, scored = [], []
+        rows, scored, rejected = [], [], []
         for i, (v, fp) in enumerate(candidates, 1):
             if scorer:
                 try:
@@ -863,26 +897,46 @@ def run(cfg: dict, *, only: list[str] | None = None, no_ai: bool = False,
                 continue
             log.info("[%d/%d] %3d %s", i, len(candidates), a.ai_fit_score, v.title[:80])
             scored.append((v, fp, a.ai_fit_score))
-            if a.ai_fit_score >= max(60, cfg.get("min_score", 60)):
-                rows.append(dict(zip(COLUMNS, [
-                    status_for(a.ai_fit_score), a.ai_fit_score, v.title, v.company, v.budget, v.source,
-                    v.url, a.what_claude_does, a.what_i_do, a.proposal_draft])))
+            if a.ai_fit_score < max(60, cfg.get("min_score", 60)):
+                rejected.append(v.key)
+                continue
+            rows.append({**dict(zip(COLUMNS, [
+                status_for(a.ai_fit_score), a.ai_fit_score, v.title, v.company, v.budget, v.source,
+                v.url, a.what_claude_does, a.what_i_do, a.proposal_draft])),
+                "id": v.key, "description": v.description, "scored_by": "claude" if scorer else "rules",
+                "published": v.published.isoformat() if v.published else None})
 
         rows.sort(key=lambda r: -r["ai_fit_score"])
         files: list[Path] = []
         if rows:
             out = cfg.get("output") or {}
-            files = export_files(rows, out, base_dir / "output")
+            files = [] if site else export_files(rows, out, base_dir / "output")
             sent = send_telegram(rows) if out.get("telegram") else False
-            if not files and not sent:
+            if not files and not sent and not site:
                 log.error("Результат никуда не сохранён, поэтому вакансии не помечены просмотренными")
                 return []
+        store.save_results(rows, rejected)
         store.add_many(scored)  # только после выгрузки, иначе сбой потерял бы вакансии
         log.info("Готово: %d подходящих. %s", len(rows),
-                 "Файлы: " + ", ".join(map(str, files)) if files else "Файлов нет")
+                 "Файлы: " + ", ".join(map(str, files)) if files else "" if site else "Файлов нет")
         return files
     finally:
         store.close()
+
+
+def load_config(path: Path, base_dir: Path = BASE_DIR) -> dict:
+    """config.yaml, поверх которого лежат настройки, сохранённые на сайте."""
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    overlay = base_dir / "data" / "settings.json"
+    if overlay.exists():
+        def merge(dst: dict, src: dict) -> None:
+            for k, v in src.items():
+                if isinstance(v, dict) and isinstance(dst.get(k), dict):
+                    merge(dst[k], v)
+                else:
+                    dst[k] = v
+        merge(cfg, json.loads(overlay.read_text(encoding="utf-8")))
+    return cfg
 
 
 def open_result(files: list[Path], out_dir: Path) -> None:
@@ -932,12 +986,14 @@ def main() -> int:
     setup_logging(args.verbose)
     load_dotenv(BASE_DIR / ".env")
     try:
-        cfg = yaml.safe_load(args.config.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
+        cfg = load_config(args.config)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         log.error("Не удалось прочитать %s: %s", args.config, exc)
         return 1
     if args.reset:
-        (BASE_DIR / "data" / "seen.sqlite").unlink(missing_ok=True)
+        store = SeenStore(BASE_DIR / "data" / "seen.sqlite")
+        store.forget_seen()
+        store.close()
         log.info("История просмотренных очищена")
     try:
         files = run(cfg, only=args.source, no_ai=args.no_ai)

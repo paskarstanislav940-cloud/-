@@ -19,10 +19,9 @@ if errorlevel 1 (
 )
 if not exist ".env" copy ".env.example" ".env" >nul
 
-".venv\Scripts\python.exe" vacancy_parser.py --open || goto failed
+".venv\Scripts\python.exe" web.py || goto failed
 echo.
-echo Done. You can close this window.
-timeout /t 15
+echo The site is stopped.
 exit /b 0
 
 :nopython
