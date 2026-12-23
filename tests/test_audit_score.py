@@ -6,7 +6,7 @@ import requests
 
 from leadgen import audit as a
 from leadgen.config import QUERIES
-from leadgen.messages import BODY, PAIN_POINTS, first_message
+from leadgen.messages import BODY, PAIN_POINTS, first_message, pain_point
 from leadgen.models import Audit, Company
 from leadgen.scoring import PAINS, judge
 
@@ -109,3 +109,8 @@ def test_every_pain_has_text_in_every_language():
             verdict.pain = pain
             text = first_message(company, verdict, audit, lang, "Alex")
             assert "Ostry {x}" in text and "{site}" not in text and "Alex" in text and len(text) < 600
+
+
+def test_unverified_claim_is_marked():
+    assert "не перепроверено" in pain_point(judge(Company(), None, checked=False), None)
+    assert "не перепроверено" not in pain_point(judge(Company(), None, checked=True), None)

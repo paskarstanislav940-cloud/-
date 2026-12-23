@@ -34,12 +34,14 @@ class HttpClient:
             self._sleep(wait + random.uniform(0, delay * 0.3))
         self._last[host] = time.monotonic()
 
-    def json(self, method: str, url: str, *, delay: float = 1.0, timeout: float = 30, **kwargs):
+    def json(self, method: str, url: str, *, delay: float = 1.0, timeout: float = 30,
+             retries: int | None = None, **kwargs):
         host = urlsplit(url).netloc
         # В логах и ошибках только адрес без параметров: в них бывает ключ API.
         label = url.split("?")[0]
         error = ApiError(f"{label}: нет ответа")
-        for attempt in range(self.retries + 1):
+        retries = self.retries if retries is None else retries
+        for attempt in range(retries + 1):
             self._throttle(host, delay)
             wait = min(60.0, 2.0 * 2**attempt)
             try:
@@ -62,7 +64,7 @@ class HttpClient:
                     retry_after = resp.headers.get("Retry-After", "")
                     if retry_after.isdigit():
                         wait = min(120.0, max(wait, float(retry_after)))
-            if attempt < self.retries:
+            if attempt < retries:
                 log.warning("%s. Повтор через %.0f c", error, wait)
                 self._sleep(wait + random.uniform(0, 1))
         raise error

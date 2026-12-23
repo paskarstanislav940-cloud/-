@@ -155,3 +155,19 @@ def test_import_files(ctx, tmp_path):
 def test_geo_area_query(ctx):
     ctx.geo = Geo(osm_area=3600336075)
     assert "area(3600336075)" in osm.build_query(ctx)
+
+
+def test_osm_nominatim_fallback_is_retried_later(ctx, monkeypatch):
+    def fake(method, url, **kw):
+        if "nominatim" not in url:
+            raise ApiError("HTTP 504", 504)
+        return [{"category": "shop", "type": "hairdresser", "osm_type": "node", "osm_id": 5, "lat": "52.2", "lon": "21.0",
+                 "namedetails": {"name": "Ostry Barber"}, "extratags": {"phone": "+48500100200"},
+                 "address": {"road": "Złota", "house_number": "5"}},
+                {"category": "highway", "type": "residential", "osm_type": "way", "osm_id": 6, "lat": "1", "lon": "1"}]
+
+    monkeypatch.setattr(ctx.http, "json", fake)
+    osm.run(ctx)
+    [lead] = ctx.store.leads(ctx.settings.job)
+    assert (lead.source_id, lead.address, lead.phones) == ("node/5", "Złota 5", ["+48500100200"])
+    assert ctx.store.task_result(ctx.settings.job, "osm") is None

@@ -171,6 +171,8 @@ def pain_point(verdict: Verdict, audit: Audit | None) -> str:
         text += f" ({audit.load_seconds:.1f} с)"
     if verdict.pain == "seo" and audit:
         text += f" ({', '.join(audit.seo_issues)})"
+    if verdict.confidence != "high" and verdict.pain != "unchecked":
+        text += " [не перепроверено: поищите сайт вручную]"
     rest = [PAIN_POINTS[p].split(":")[0].lower() for p in verdict.problems[1:]]
     return text + (". Ещё: " + "; ".join(rest) if rest else "")
 

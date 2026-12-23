@@ -22,19 +22,13 @@ def build_query(ctx: Context) -> str:
     else:
         prefix, where = "", "({:.5f},{:.5f},{:.5f},{:.5f})".format(*ctx.geo.bbox)
     return (
-        f"[out:json][timeout:120];{prefix}("
-        f'nwr["shop"="hairdresser"]{where};nwr["shop"="barber"]{where};'
-        f'nwr["name"~"barber|барбер",i]{where};);out center tags;'
+        f"[out:json][timeout:60];{prefix}("
+        f'nwr["shop"~"^(hairdresser|barber)$"]{where};'
+        f'nwr["shop"="beauty"]["name"~"barber|барбер",i]{where};);out center tags;'
     )
 
 
 def is_barber(ctx: Context, tags: dict) -> bool:
-    if tags.get("shop") not in ("hairdresser", "barber", "beauty", None):
-        return False  # например, магазин барберского инвентаря
-    if tags.get("shop") is None and not (tags.get("craft") or tags.get("amenity") or tags.get("office")):
-        # Без тега услуги «Barber» может быть улицей или памятником.
-        if tags.get("highway") or tags.get("historic") or tags.get("place") or tags.get("public_transport"):
-            return False
     if ctx.settings.osm_all_hairdressers or tags.get("shop") == "barber" or "barber" in tags.get("hairdresser", ""):
         return True
     if tags.get("male") in ("yes", "only") and tags.get("female") in (None, "no"):
@@ -71,6 +65,31 @@ def parse(ctx: Context, element: dict) -> Lead | None:
     )
 
 
+def search_nominatim(ctx: Context) -> list[Lead]:
+    """Запасной путь: до 40 мест на запрос. Только несколько запросов, как просят правила сервиса."""
+    if not ctx.geo.bbox:
+        return []
+    south, west, north, east = ctx.geo.bbox
+    found: dict[str, Lead] = {}
+    for query in ("barber", "barbershop", "барбершоп"):
+        rows = ctx.http.json(
+            "GET", "https://nominatim.openstreetmap.org/search", delay=1.5,
+            params={"q": query, "format": "jsonv2", "bounded": 1, "limit": 40, "extratags": 1, "namedetails": 1,
+                    "addressdetails": 1, "viewbox": f"{west},{north},{east},{south}"},
+        )
+        for row in rows:
+            if row.get("category") != "shop" or row.get("type") not in ("hairdresser", "barber", "beauty"):
+                continue
+            address = row.get("address") or {}
+            tags = {**(row.get("extratags") or {}), **(row.get("namedetails") or {}), "shop": row["type"],
+                    "addr:street": address.get("road", ""), "addr:housenumber": address.get("house_number", "")}
+            lead = parse(ctx, {"type": row["osm_type"], "id": row["osm_id"], "tags": tags,
+                               "lat": float(row["lat"]), "lon": float(row["lon"])})
+            if lead:
+                found[lead.uid] = lead
+    return list(found.values())
+
+
 def run(ctx: Context) -> None:
     if ctx.store.task_result(ctx.settings.job, "osm") is not None:
         return
@@ -79,7 +98,7 @@ def run(ctx: Context) -> None:
     data, error = None, None
     for server in SERVERS:
         try:
-            data = ctx.http.json("POST", server, delay=5, timeout=150, data={"data": build_query(ctx)})
+            data = ctx.http.json("POST", server, delay=5, timeout=75, retries=1, data={"data": build_query(ctx)})
         except ApiError as exc:
             log.warning("Overpass: %s", exc)
             error = exc
@@ -90,6 +109,11 @@ def run(ctx: Context) -> None:
             continue
         break
     if data is None:
-        raise error
+        # Задача не отмечается выполненной: следующий запуск снова попробует Overpass.
+        leads = search_nominatim(ctx)
+        ctx.store.save_leads(ctx.settings.job, leads)
+        log.warning("Overpass недоступен (%s). Взято через Nominatim: %d, список неполный; "
+                    "запустите команду ещё раз позже.", error, len(leads))
+        return
     leads = [x for e in data.get("elements", []) if (x := parse(ctx, e))]
     ctx.store.save_leads(ctx.settings.job, leads, "osm", len(leads))
