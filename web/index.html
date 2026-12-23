@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Барбершопы Украины</title>
+<meta name="claude:search" content="Рабочий список барбершопов семи городов Украины для продажи сайтов. Можно искать и фильтровать по городу и состоянию сайта, скопировать готовое сообщение, сразу открыть переписку и отметить результат. Красно-синяя страница с полосами барберского столба, по сути мини-CRM или база лидов.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Oswald:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1426);--ink:light-dark(#101a35,#f1f3fa);--soft:light-dark(#55607c,#a9b3cd);--line:light-dark(#d9ddea,#2b3657);--field:light-dark(#fff,#141d36);--open:light-dark(#fff1f1,#1b2340);--red:#c8102e;--redtext:light-dark(#b20d27,#ff8a97);--blue:light-dark(#163a8f,#234fb8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--blue);color:#fff;position:relative;padding:28px max(5vw,16px) 28px calc(max(5vw,16px) + 44px)}
+header::before{content:"";position:absolute;inset:0 auto 0 0;width:max(5vw,28px);background:repeating-linear-gradient(-45deg,#c8102e 0 18px,#fff 18px 36px,#0f2a6b 36px 54px,#fff 54px 72px)}
+h1{font:600 clamp(32px,6vw,52px)/1.05 Oswald,Impact,sans-serif;margin:0 0 8px}
+header p{margin:0;max-width:62ch}
+#done{font-weight:600}
+main{max-width:1240px;margin:auto;padding:20px max(3vw,16px) 60px}
+.tools{display:grid;gap:12px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input[type=search],.go{font:inherit;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 14px;cursor:pointer}
+input[type=search]{flex:1 1 220px;cursor:text}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+label{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#count{color:var(--soft);margin:0 0 6px}
+ul{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+li{border-bottom:1px solid var(--line);padding:14px 0}
+li.open{background:var(--open);padding-inline:14px;margin-inline:-14px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+.name{all:unset;cursor:pointer;display:block;font-weight:600;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.name:focus-visible{outline:3px solid var(--red)}
+.meta{color:var(--soft);font-size:15px}
+.pain{grid-column:1/-1;margin:0;font-size:15px}
+.go{display:inline-flex;align-items:center;background:var(--red);border-color:var(--red);color:#fff;font-weight:600;text-decoration:none}
+.tag{font-weight:600;color:var(--redtext)}
+li.finished .go{background:none;color:var(--ink);border-color:var(--line)}
+.more{display:grid;gap:12px;padding-top:12px}
+textarea{width:100%;min-height:150px;font:inherit;padding:12px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--ink);resize:vertical}
+.more a:not(.go){color:var(--redtext);overflow-wrap:anywhere}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;font-size:15px}
+.warn{margin:0;font-size:15px;font-weight:500;color:var(--redtext)}
+#next{margin:18px auto;display:block}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;width:max-content;max-width:90vw}
+#toast:empty{display:none}
+@media(max-width:520px){header{padding-left:48px}.tools .seg button{flex:1 1 40%;padding:0 8px}}
+</style></head><body>
+<header><h1>Барбершопы Украины</h1><p>Нажмите «Написать»: сообщение скопируется, а переписка откроется. Останется вставить и отправить. <span id="done"></span></p></header>
+<main>
+<div class="tools">
+ <div class="row seg" id="prs" role="group" aria-label="Что с сайтом"></div>
+ <div class="row"><input type="search" id="q" placeholder="Название, адрес или телефон" aria-label="Поиск">
+ <select id="city" aria-label="Город"></select><select id="st" aria-label="Статус"></select></div>
+ <div class="row"><label><input type="checkbox" id="sure"> Только проверенные</label><label><input type="checkbox" id="ph"> С телефоном</label></div>
+</div>
+<p id="count" role="status">Загружаю список…</p><ul id="list"></ul><button id="next" hidden>Показать ещё</button>
+</main><div id="toast" role="status"></div>
+<script>{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const web=u=>/^https?:\/\//.test(u||'')?u:'';
+const PR={HOT:'Без сайта',WARM:'Есть что улучшить',COLD:'Сайт в порядке',ALL:'Все'};
+const ST={sent:'Отправлено',replied:'Ответили',client:'Клиент',no:'Отказ'};
+const PAGE=40, KEY='barber-leads';
+let leads=[],marks={},shown=[],limit=PAGE,openId='',db=null,timer;
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+k))??d}catch{return d}};
+const keep=(k,v)=>{try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}};
+const f=Object.assign({pr:'HOT',city:'',st:'new',sure:true,ph:false,q:''},load('-filter',{}));
+const say=t=>{$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3500)};
+const text=l=>marks[l.id]?.text??l.msg;
+const pass=(l,pr)=>{
+  const s=marks[l.id]?.status||'new',q=f.q.trim().toLowerCase(),d=q.replace(/\D/g,'');
+  return (pr==='ALL'||l.pr===pr)&&(!f.city||l.city===f.city)&&(f.st==='all'||s===f.st)&&(!f.sure||l.conf==='high')&&(!f.ph||l.phone)
+    &&(!q||[l.name,l.address,l.ig,l.site].join(' ').toLowerCase().includes(q)||(d.length>4&&(l.phone||'').replace(/\D/g,'').includes(d.replace(/^0/,''))));
+};
+const goLabel=l=>({Instagram:'Написать в Instagram',WhatsApp:'Написать в WhatsApp',Facebook:'Открыть Facebook','Звонок':'Позвонить','Почта':'Написать на почту'}[l.channel]||'Открыть карточку');
+const go=(l,long)=>{const u=/^(https?:|tel:|mailto:)/.test(l.url||'')?l.url:web(l.maps);
+  return u?`<a class="go" data-go href="${esc(u)}" target="_blank" rel="noopener">${long?goLabel(l):l.channel==='Звонок'?'Позвонить':l.channel in{Instagram:1,WhatsApp:1,'Почта':1}?'Написать':'Открыть'}</a>`:''};
+const link=(u,t)=>web(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`:'';
+const inner=l=>{
+  const s=marks[l.id]?.status,open=openId===l.id;
+  const meta=[l.city,l.rating&&`${l.rating} из 5${l.reviews?`, отзывов: ${l.reviews}`:''}`,l.phone?.split(', ')[0]].filter(Boolean).map(esc).join(' · ');
+  return `<div class="top"><div><button class="name" data-open aria-expanded="${open}">${esc(l.name||'Без названия')}</button><span class="meta">${s?`<span class="tag">${ST[s]}</span> · `:''}${meta}</span></div>${go(l)}
+  <p class="pain">${esc(l.pain.replace(/ \[.*?\]/,''))}</p></div>`+(!open?'':`<div class="more">
+  ${l.conf!=='high'?'<p class="warn">Сначала проверьте вручную: город или отсутствие сайта не подтверждены.</p>':''}
+  <textarea id="t-${l.id}" aria-label="Сообщение">${esc(text(l))}</textarea>
+  <div class="row"><button data-copy>Скопировать текст</button>${go(l,1)}</div>
+  <div class="row" role="group" aria-label="Результат">${Object.entries(ST).map(([k,v])=>`<button data-st="${k}" aria-pressed="${s===k}">${v}</button>`).join('')}</div>
+  <p class="facts">${[l.phone&&`<span>${esc(l.phone)}</span>`,l.email&&`<span>${esc(l.email)}</span>`,l.address&&`<span>${esc(l.address)}</span>`,link(l.ig,'Instagram'),link(l.fb,'Facebook'),link(l.site,'Сайт'),link(l.book,'Онлайн-запись'),link(l.maps,'На карте')].filter(Boolean).join('')}</p>
+  ${l.notes?`<p class="meta" style="margin:0">${esc(l.notes)}</p>`:''}</div>`)};
+const byId=id=>leads.find(l=>l.id===id);
+const paint=id=>{const li=$('l-'+id),l=byId(id);if(!li||!l)return;li.className=(openId===id?'open ':'')+(marks[id]?.status?'finished':'');li.innerHTML=inner(l)};
+const totals=()=>{
+  $('prs').innerHTML=Object.entries(PR).map(([k,v])=>`<button id="p-${k}" data-pr="${k}" aria-pressed="${f.pr===k}">${v} ${leads.filter(l=>pass(l,k)).length}</button>`).join('');
+  const n=Object.values(marks).filter(m=>m.status).length;$('done').textContent=n?`Уже обработано: ${n}.`:'';
+};
+const draw=()=>{
+  shown=leads.filter(l=>pass(l,f.pr));totals();
+  $('count').textContent=shown.length?`Найдено: ${shown.length}. Сверху самые перспективные.`:'Ничего не найдено. Смягчите фильтры.';
+  $('list').innerHTML=shown.slice(0,limit).map(l=>`<li id="l-${l.id}" class="${openId===l.id?'open ':''}${marks[l.id]?.status?'finished':''}">${inner(l)}</li>`).join('');
+  $('next').hidden=shown.length<=limit;
+};
+const refilter=()=>{limit=PAGE;openId='';keep('-filter',f);draw()};
+// Запись по одной на лид: быстрые клики не обгоняют друг друга.
+const queue={};
+const save=(id,patch)=>{
+  marks[id]={...marks[id],...patch};keep('-marks',marks);
+  if(!db)return;
+  const data=JSON.parse(JSON.stringify(marks[id]));
+  queue[id]=(queue[id]||Promise.resolve()).then(()=>db.doc('marks/'+id).set(data)).catch(()=>say('Отметка сохранена только на этом устройстве'));
+};
+const copy=async l=>{try{await navigator.clipboard.writeText(text(l));return true}catch{return false}};
+$('list').addEventListener('click',async e=>{
+  const li=e.target.closest('li');if(!li)return;const id=li.id.slice(2),l=byId(id),b=e.target.closest('button,a');if(!b)return;
+  if('open'in b.dataset){const old=openId;openId=old===id?'':id;if(old&&old!==id)paint(old);paint(id);li.querySelector('.name').focus()}
+  else if('go'in b.dataset){const p=copy(l);if(openId!==id){const old=openId;openId=id;setTimeout(()=>{if(old)paint(old);paint(id)},300)}say(await p?'Сообщение скопировано. После отправки нажмите «Отправлено»':'Скопируйте текст из карточки')}
+  else if('copy'in b.dataset)say(await copy(l)?'Сообщение скопировано':'Не получилось: выделите текст вручную');
+  else if(b.dataset.st){const s=b.dataset.st,was=marks[id]?.status;save(id,{status:was===s?'':s,at:Date.now()});paint(id);totals()}
+});
+$('list').addEventListener('input',e=>{if(e.target.matches('textarea')){const id=e.target.id.slice(2);marks[id]={...marks[id],text:e.target.value};keep('-marks',marks)}});
+$('list').addEventListener('change',e=>{if(e.target.matches('textarea'))save(e.target.id.slice(2),{text:e.target.value})});
+$('prs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){f.pr=b.dataset.pr;refilter();$('p-'+f.pr).focus()}});
+$('q').addEventListener('input',e=>{f.q=e.target.value;refilter()});
+for(const k of['city','st'])$(k).addEventListener('change',e=>{f[k]=e.target.value;refilter()});
+for(const k of['sure','ph'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;refilter()});
+$('next').addEventListener('click',()=>{limit+=PAGE;draw()});
+const sync=async()=>{
+  db=await window.claude?.use?.('db')??null;if(!db)return;
+  let first=true;
+  db.collection('marks').onSnapshot(s=>{
+    const remote={};for(const d of s.docs)remote[d.id]=d.data();
+    const busy=document.activeElement?.matches?.('textarea')?document.activeElement.id.slice(2):'';
+    // Отметки, сделанные до подключения хранилища, досылаем один раз.
+    if(first&&!s.metadata?.fromCache){first=false;for(const[id,m]of Object.entries(marks))if(!remote[id]&&(m.status||m.text)){remote[id]=m;save(id,{})}}
+    const ids=new Set([...Object.keys(remote),...Object.keys(marks)]);
+    const old=marks;marks={...marks,...remote};keep('-marks',marks);
+    for(const id of ids)if(id!==busy&&JSON.stringify(old[id])!==JSON.stringify(marks[id]))paint(id);
+    totals();
+  },()=>say('Синхронизация недоступна, отметки хранятся на этом устройстве'));
+};
+const start=async()=>{
+  marks=load('-marks',{});
+  try{const r=await fetch('leads.json');if(!r.ok)throw 0;leads=await r.json()}catch{$('count').textContent='Список не загрузился. Обновите страницу.';return}
+  const cities=[...new Set(leads.map(l=>l.city))].sort((a,b)=>a.localeCompare(b,'uk'));
+  $('city').innerHTML='<option value="">Все города</option>'+cities.map(c=>`<option>${esc(c)}</option>`).join('');
+  $('st').innerHTML='<option value="new">Новые</option><option value="all">Любой статус</option>'+Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+  $('q').value=f.q;$('city').value=f.city;$('st').value=f.st;$('sure').checked=f.sure;$('ph').checked=f.ph;
+  draw();sync();
+};
+start();
+}</script></body></html>
