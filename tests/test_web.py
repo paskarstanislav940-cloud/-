@@ -72,3 +72,28 @@ def test_settings_saved_without_leaking_keys(client):
     assert cfg["max_age_days"] == 7 and cfg["sources"]["telegram"]["pages"] == 3
     assert post(client, "/api/settings", {**data, "languages": []}).status_code == 400
     assert post(client, "/api/settings", {**data, "max_per_run": "x"}).status_code == 400
+
+
+def test_custom_sites_survive_settings(client, monkeypatch):
+    monkeypatch.setattr(p, "read_site", lambda http, url, name: [p.Vacancy("Автор", url + "/1", name)])
+    assert post(client, "/api/sites/check", {"url": "example.com/jobs"}).json["count"] == 1
+    assert post(client, "/api/sites/check", {"url": "127.0.0.1/x"}).status_code == 400
+    assert post(client, "/api/sites/check", {"url": "javascript:alert(1)"}).status_code == 400
+    post(client, "/api/sites", {"url": "example.com/jobs", "remote": True})
+    post(client, "/api/sites", {"url": "@channel", "name": "Канал"})
+    data = get(client, "/api/settings").json
+    assert [s["url"] for s in data["sites"]] == ["https://example.com/jobs", "https://t.me/channel"]
+    assert data["sites"][0]["name"] == "example.com"
+    assert len(post(client, "/api/settings", data).json["sites"]) == 2
+    assert len(post(client, "/api/sites/delete", {"url": "https://t.me/channel"}).json["sites"]) == 1
+
+
+def test_prompt_and_rewrite(client, monkeypatch):
+    search(client)
+    row = get(client, "/api/vacancies").json[0]
+    assert "Статьи для блога" in post(client, "/api/prompt", {"id": row["id"]}).json["text"]
+    assert post(client, "/api/draft", {"id": row["id"]}).status_code == 400
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(p.ClaudeScorer, "_ask", lambda self, system, prompt, schema, title: schema(proposal_draft="Живой " + title))
+    assert post(client, "/api/draft", {"id": row["id"], "wish": "короче"}).json["text"] == "Живой Копирайтер"
+    assert get(client, "/api/vacancies").json[0]["proposal_draft"] == "Живой Копирайтер"

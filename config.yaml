@@ -9,6 +9,11 @@ languages: [RU, UA, EN]
 max_age_days: 14      # не брать объявления старше N дней (если дата известна)
 min_score: 60         # всё, что ниже, считается SKIP и не попадает в таблицу
 
+# Не брать удалёнку «только для жителей США» и подобное.
+any_country: true
+# Если источник указал регион, подходят «весь мир» и эти:
+my_regions: [Ukraine, Europe, EMEA]
+
 # Исключается сразу, до оценки. Доступно: voice_calls, office, physical,
 # dating (операторы дейтинг-чатов, вебкам: там переписываются от чужого имени)
 exclude: [voice_calls, office, physical, dating]
@@ -69,6 +74,27 @@ sources:
 
   remotive:
     enabled: true
+
+  dou:                # jobs.dou.ua, только удалённые
+    enabled: true
+    categories: [Copywriter, Support, Marketing, SMM, Python, Technical Writer]
+
+  remoteok:
+    enabled: true
+
+  jobicy:
+    enabled: true
+
+  himalayas:
+    enabled: true
+
+  workingnomads:
+    enabled: true
+
+  custom:             # ваши сайты, удобнее добавлять кнопкой «Добавить сайт»
+    enabled: true
+    sites: []
+    # - {name: Мой сайт, url: "https://example.com/jobs", remote: true}
 
   # Два источника ниже выключены: автосбор запрещён правилами сайтов,
   # и они часто показывают капчу. Включайте на свой риск, без входа в аккаунт.

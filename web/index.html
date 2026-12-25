@@ -60,6 +60,9 @@ textarea{width:100%;padding:12px;resize:vertical}
 #draft{min-height:200px;margin:6px 0 10px;line-height:1.55;field-sizing:content}
 .text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px!important}
 details.desc{margin-top:28px}details.desc summary{cursor:pointer;font-weight:600}
+.wish{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.wish input{flex:1 1 220px}
+#sites{list-style:none;margin:0;padding:0}#sites li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#checkOut{margin-top:12px}#checkOut ul{margin:6px 0 0;padding-left:20px}
 #back{display:none;margin-bottom:16px}
 dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:10px;
  background:var(--panel);color:var(--ink);padding:0}
@@ -73,7 +76,7 @@ label.f small,.hint{color:var(--soft);font-size:14px}
 .checks{display:flex;flex-wrap:wrap;gap:8px 18px}
 .checks label,.check{display:flex;gap:8px;align-items:baseline}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
 .err{color:var(--bad);margin:12px 0 0}
 #toast{position:fixed;left:50%;bottom:22px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;
  display:flex;gap:14px;align-items:center;max-width:calc(100vw - 24px)}
@@ -89,6 +92,7 @@ label.f small,.hint{color:var(--soft);font-size:14px}
 <body>
 <header>
  <h1>Вакансии для работы с Claude</h1>
+ <button id="siteBtn">Добавить сайт</button>
  <button id="settingsBtn">Настройки</button>
  <button id="exportBtn">Скачать Excel</button>
  <button id="runBtn" class="main">Найти вакансии</button>
@@ -117,6 +121,18 @@ label.f small,.hint{color:var(--soft);font-size:14px}
  <div class="foot"><button value="cancel">Отмена</button><button type="button" class="main" id="runGo">Начать поиск</button></div>
 </form></dialog>
 
+<dialog id="siteDlg" aria-labelledby="siteTitle"><form id="siteForm">
+ <h2 id="siteTitle">Добавить сайт</h2>
+ <div style="display:grid;gap:14px">
+  <label class="f">Адрес страницы со списком вакансий<input name="url" required autocomplete="off" placeholder="https://example.com/jobs или @канал"><small>Откройте на сайте нужный раздел или поиск и скопируйте адрес оттуда. Подойдут сайты, RSS-ленты и открытые Telegram-каналы.</small></label>
+  <label class="f">Название<input name="name" autocomplete="off" placeholder="Можно не заполнять"></label>
+  <label class="check"><input type="checkbox" name="remote"><span>На этой странице только удалёнка<br><span class="hint">Без галочки парсер сам проверит каждую вакансию и возьмёт только удалённые.</span></span></label>
+ </div>
+ <div id="checkOut" role="status"></div>
+ <div class="foot"><button type="button" id="siteClose">Закрыть</button><button id="siteCheck">Проверить</button><button type="button" class="main" id="siteAdd" disabled>Добавить</button></div>
+ <h3 id="sitesHead" style="margin:18px 0 6px">Ваши сайты</h3><ul id="sites"></ul>
+</form></dialog>
+
 <dialog id="setDlg" aria-labelledby="setTitle"><form id="setForm">
  <h2 id="setTitle">Настройки</h2>
  <fieldset style="border:0;margin:0;padding:0"><legend>О вас</legend>
@@ -140,6 +156,8 @@ label.f small,.hint{color:var(--soft);font-size:14px}
  <fieldset><legend>Фильтры</legend>
   <div class="checks" id="langChecks"></div>
   <div class="checks" id="exChecks"></div>
+  <label class="check"><input type="checkbox" name="any_country"><span>Не брать удалёнку только для жителей другой страны</span></label>
+  <label class="f">Регионы, которые вам подходят<textarea name="my_regions" rows="3"></textarea><small>По-английски, по одному в строке. Вакансии для всего мира подходят всегда.</small></label>
   <label class="f">Стоп-слова<textarea name="exclude_words" rows="2"></textarea><small>По одному в строке.</small></label>
   <div class="two">
    <label class="f">Не старше, дней<input name="max_age_days" type="number" min="1" max="365" required></label>
@@ -155,7 +173,7 @@ label.f small,.hint{color:var(--soft);font-size:14px}
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
 const TABS = {new: 'Новые', saved: 'Избранное', applied: 'Отправлено', hidden: 'Скрытые'};
-const SRC = {djinni: 'Djinni', freelancehunt: 'Freelancehunt', workua: 'Work.ua', telegram: 'Telegram', weworkremotely: 'We Work Remotely', remotive: 'Remotive', linkedin: 'LinkedIn', upwork: 'Upwork'};
+const SRC = {djinni: 'Djinni', freelancehunt: 'Freelancehunt', workua: 'Work.ua', telegram: 'Telegram', weworkremotely: 'We Work Remotely', remotive: 'Remotive', dou: 'DOU', remoteok: 'Remote OK', jobicy: 'Jobicy', himalayas: 'Himalayas', workingnomads: 'Working Nomads', custom: 'Мои сайты', linkedin: 'LinkedIn', upwork: 'Upwork'};
 const EX = {voice_calls: 'Без звонков', office: 'Без офиса', physical: 'Без личного присутствия', dating: 'Без дейтинг-чатов'};
 let items = [], tab = 'new', selected = null, settings = null, polling = false;
 
@@ -217,8 +235,26 @@ async function flush() {
   clearTimeout(saveTimer); if (!pending) return; const v = pending; pending = null;
   try { await api('/api/vacancies', {id: v.id, field: 'proposal_draft', value: v.proposal_draft}); } catch (e) { pending = v; toast('Отклик не сохранён. ' + e.message); }
 }
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Отклик скопирован'); }
+async function viaChat(v) {
+  // Вкладку открываем сразу по клику, иначе браузер примет её за рекламу.
+  const page = window.open('about:blank', '_blank'); if (page) page.opener = null;
+  try { const {text} = await api('/api/prompt', {id: v.id}); await navigator.clipboard.writeText(text);
+    if (page) page.location = 'https://claude.ai/new'; toast('Запрос скопирован. Вставьте его в чат Claude: Ctrl+V и Enter, а ответ перенесите сюда.'); }
+  catch (e) { page?.close(); toast('Не получилось: ' + e.message); }
+}
+function rewriteForm(v, draft) {
+  if (!settings?.keys.ANTHROPIC_API_KEY) return el('p', {className: 'hint', style: 'margin-top:10px', textContent: 'Это заготовка из деталей объявления. Живой текст напишет Claude: кнопкой выше в обычном чате или прямо здесь, если добавить ключ API в настройках.'});
+  const wish = el('input', {placeholder: 'Что изменить? Например: короче и с шуткой', maxLength: 500}), go = el('button', {textContent: 'Переписать'});
+  wish.setAttribute('aria-label', 'Что изменить в отклике');
+  return el('form', {className: 'wish', onsubmit: async e => {
+    e.preventDefault(); await flush(); go.disabled = true; go.textContent = 'Пишу…';
+    try { const {text} = await api('/api/draft', {id: v.id, draft: draft.value, wish: wish.value}); v.proposal_draft = draft.value = text; wish.value = ''; toast('Отклик переписан'); }
+    catch (err) { toast(err.message); }
+    go.disabled = false; go.textContent = 'Переписать';
+  }}, wish, go);
+}
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done); }
   catch { $('draft').select(); toast('Нажмите Ctrl+C: браузер не дал скопировать сам'); }
 }
 function detail() {
@@ -240,7 +276,9 @@ function detail() {
     el('div', {className: 'split'}, el('div', {}, el('h3', {textContent: 'Сделает Claude'}), el('p', {textContent: v.what_claude_does})),
       el('div', {}, el('h3', {textContent: 'Останется вам'}), el('p', {textContent: v.what_i_do}))),
     el('h3', {textContent: 'Черновик отклика'}), draft,
-    el('div', {className: 'acts'}, el('button', {textContent: 'Скопировать отклик', onclick: () => copy(draft.value)})),
+    el('div', {className: 'acts'}, el('button', {textContent: 'Скопировать отклик', onclick: () => copy(draft.value, 'Отклик скопирован')}),
+      el('button', {textContent: 'Написать в чате Claude', onclick: () => viaChat(v)})),
+    rewriteForm(v, draft),
     el('details', {className: 'desc', open: true}, el('summary', {textContent: 'Текст объявления'}), el('p', {className: 'text', textContent: v.description}))));
 }
 
@@ -265,11 +303,38 @@ $('settingsBtn').onclick = async () => {
   let s; try { s = await getSettings(); } catch (e) { return toast(e.message); }
   const f = $('setForm').elements;
   for (const k of ['name', 'about', 'portfolio_url']) f[k].value = s.profile[k];
-  for (const k of ['channels', 'djinni', 'workua', 'exclude_words']) f[k].value = s[k].join('\n');
+  f.any_country.checked = s.any_country;
+  for (const k of ['channels', 'djinni', 'workua', 'exclude_words', 'my_regions']) f[k].value = s[k].join('\n');
   for (const k of ['max_age_days', 'max_per_run']) f[k].value = s[k];
   for (const k in s.keys) { f[k].value = ''; f[k].placeholder = s.keys[k] ? 'Сохранён. Вставьте новый, чтобы заменить' : 'Не задан'; }
   checks('srcChecks', SRC, k => s.sources[k]); checks('langChecks', {RU: 'Русский', UA: 'Украинский', EN: 'Английский'}, k => s.languages.includes(k)); checks('exChecks', EX, k => s.exclude.includes(k));
   $('setErr').hidden = true; $('setDlg').showModal();
+};
+const siteF = $('siteForm').elements;
+function showSites(sites) {
+  $('sitesHead').hidden = !sites.length;
+  $('sites').replaceChildren(...sites.map(s => el('li', {}, el('span', {}, el('strong', {textContent: s.name}), el('br'), el('span', {className: 'hint', textContent: s.url})),
+    el('button', {type: 'button', textContent: 'Удалить', onclick: async () => { try { showSites((await api('/api/sites/delete', {url: s.url})).sites); } catch (e) { toast(e.message); } }}))));
+}
+const siteMsg = (text, bad) => $('checkOut').replaceChildren(el('p', {className: bad ? 'err' : '', style: 'margin:0', textContent: text}));
+$('siteBtn').onclick = async () => {
+  try { showSites((await getSettings()).sites); } catch (e) { return toast(e.message); }
+  $('siteForm').reset(); $('checkOut').replaceChildren(); $('siteAdd').disabled = true; $('siteDlg').showModal();
+};
+$('siteClose').onclick = () => $('siteDlg').close();
+siteF.url.oninput = () => { $('siteAdd').disabled = true; $('checkOut').replaceChildren(); };
+$('siteForm').onsubmit = async e => {
+  e.preventDefault(); const asked = siteF.url.value; $('siteCheck').disabled = true; $('siteAdd').disabled = true; siteMsg('Читаю страницу, это до минуты…');
+  try {
+    const r = await api('/api/sites/check', {url: asked});
+    if (siteF.url.value === asked) { siteMsg(`Нашёл вакансий: ${r.count}. Похоже на то, что нужно?`); $('checkOut').append(el('ul', {}, ...r.titles.map(t => el('li', {textContent: t})))); $('siteAdd').disabled = false; }
+  } catch (err) { if (siteF.url.value === asked) siteMsg(err.message, true); }
+  $('siteCheck').disabled = false;
+};
+$('siteAdd').onclick = async () => {
+  try { showSites((await api('/api/sites', {url: siteF.url.value, name: siteF.name.value, remote: siteF.remote.checked})).sites);
+    $('siteForm').reset(); $('siteAdd').disabled = true; siteMsg('Добавлено. Сайт участвует в следующем поиске.'); }
+  catch (err) { siteMsg(err.message, true); }
 };
 $('setCancel').onclick = () => $('setDlg').close();
 $('setForm').onsubmit = async e => {
@@ -278,9 +343,9 @@ $('setForm').onsubmit = async e => {
     settings = await api('/api/settings', {profile: {name: f.name.value, about: f.about.value, portfolio_url: f.portfolio_url.value},
       keys: {ANTHROPIC_API_KEY: f.ANTHROPIC_API_KEY.value, FREELANCEHUNT_TOKEN: f.FREELANCEHUNT_TOKEN.value},
       sources: Object.fromEntries(on.map(k => [k, true])), languages: picked('langChecks'), exclude: picked('exChecks'),
-      channels: lines(f.channels.value), djinni: lines(f.djinni.value), workua: lines(f.workua.value), exclude_words: lines(f.exclude_words.value),
+      channels: lines(f.channels.value), djinni: lines(f.djinni.value), workua: lines(f.workua.value), exclude_words: lines(f.exclude_words.value), any_country: f.any_country.checked, my_regions: lines(f.my_regions.value),
       max_age_days: f.max_age_days.value, max_per_run: f.max_per_run.value});
-    $('setDlg').close(); toast('Настройки сохранены. Они подействуют при следующем поиске.');
+    $('setDlg').close(); detail(); toast('Настройки сохранены. Они подействуют при следующем поиске.');
   } catch (err) { $('setErr').textContent = err.message; $('setErr').hidden = false; }
 };
 $('runBtn').onclick = async () => {
@@ -295,7 +360,7 @@ $('runGo').onclick = async () => {
 };
 $('exportBtn').onclick = async () => { await flush(); location.href = '/export.xlsx?mark=' + tab; };
 $('q').oninput = $('fStatus').onchange = $('fSource').onchange = render;
-load().catch(e => toast(e.message)); poll();
+getSettings().catch(() => {}).then(load).catch(e => toast(e.message)); poll();
 </script>
 </body>
 </html>

@@ -12,6 +12,7 @@ import threading
 import webbrowser
 from collections import deque
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv, set_key
@@ -78,13 +79,39 @@ def str_list(value) -> list[str]:
     return list(dict.fromkeys(str(x).strip() for x in value if str(x).strip()))
 
 
+def read_overlay(base_dir: Path) -> dict:
+    path = base_dir / "data" / "settings.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def write_overlay(base_dir: Path, overlay: dict) -> None:
+    path = base_dir / "data" / "settings.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(overlay, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def site_url(value) -> str:
+    """Адрес из поля ввода: @канал, t.me/канал, example.com/jobs или полный адрес."""
+    url = str(value or "").strip()
+    if url.startswith("@"):
+        url = "t.me/" + url[1:]
+    if "://" not in url:
+        url = "https://" + url
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme not in ("http", "https") or "." not in host or host.replace(".", "").isdigit() or " " in url:
+        abort(400, "Не похоже на адрес сайта. Пример: https://example.com/jobs или @канал")
+    return url
+
+
 def public_settings(cfg: dict) -> dict:
     sources, ai = cfg.get("sources") or {}, cfg.get("ai") or {}
     return {
         "profile": {k: (cfg.get("profile") or {}).get(k) or "" for k in ("name", "about", "portfolio_url")},
         "languages": cfg.get("languages", []), "exclude": cfg.get("exclude", []),
         "exclude_words": cfg.get("exclude_words", []), "max_age_days": cfg.get("max_age_days", 14),
-        "max_per_run": ai.get("max_per_run", 40),
+        "max_per_run": ai.get("max_per_run", 40), "any_country": bool(cfg.get("any_country", True)),
+        "my_regions": cfg.get("my_regions", []), "sites": (sources.get("custom") or {}).get("sites") or [],
         "sources": {name: bool((sources.get(name) or {}).get("enabled")) for name in vp.SOURCES},
         "channels": (sources.get("telegram") or {}).get("channels", []),
         "djinni": (sources.get("djinni") or {}).get("keywords", []),
@@ -111,6 +138,7 @@ def settings_overlay(data: dict) -> dict:
     sources["workua"]["queries"] = str_list(data.get("workua"))
     return {"profile": {k: str(profile.get(k) or "").strip() for k in ("name", "about", "portfolio_url")},
             "languages": languages, "exclude": [x for x in str_list(data.get("exclude")) if x in vp.EXCLUDE],
+            "any_country": bool(data.get("any_country")), "my_regions": str_list(data.get("my_regions")),
             "exclude_words": str_list(data.get("exclude_words")), "max_age_days": age,
             "ai": {"max_per_run": limit}, "sources": sources}
 
@@ -196,13 +224,85 @@ def create_app(base_dir: Path = BASE_DIR, config: Path | None = None) -> Flask:
         keys = {k: str(v).strip() for k, v in (data.get("keys") or {}).items() if k in KEYS and str(v).strip()}
         if any(not v.isascii() or not v.isprintable() or " " in v for v in keys.values()):
             abort(400, "В ключе лишние символы. Скопируйте его ещё раз целиком")
-        path = base_dir / "data" / "settings.json"
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(json.dumps(overlay, ensure_ascii=False, indent=2), encoding="utf-8")
+        overlay["sources"]["custom"]["sites"] = current_sites()
+        write_overlay(base_dir, overlay)
         for name, value in keys.items():
             set_key(base_dir / ".env", name, value)
             os.environ[name] = value
         return jsonify(public_settings(vp.load_config(config, base_dir)))
+
+    def current_sites() -> list[dict]:
+        cfg = vp.load_config(config, base_dir)
+        return ((cfg.get("sources") or {}).get("custom") or {}).get("sites") or []
+
+    def save_sites(sites: list[dict]):
+        overlay = read_overlay(base_dir)
+        overlay.setdefault("sources", {}).setdefault("custom", {}).update(enabled=True, sites=sites)
+        write_overlay(base_dir, overlay)
+        return jsonify(sites=sites)
+
+    @app.post("/api/sites/check")
+    def check_site():
+        url = site_url(request.get_json().get("url"))
+        http = vp.Http({"delay_seconds": [0.5, 1], "timeout": 20, "retries": 1})
+        try:
+            found = vp.read_site(http, url, urlsplit(url).netloc)
+        except (vp.SourceBlocked, requests.RequestException, ValueError, RuntimeError) as exc:
+            abort(400, f"Не получилось прочитать сайт: {exc}")
+        if not found:
+            abort(400, "Списка вакансий на этой странице не видно. Откройте на сайте раздел или поиск, где вакансии идут "
+                       "списком, и вставьте адрес оттуда")
+        return jsonify(url=url, count=len(found), titles=[v.title for v in found[:6]])
+
+    @app.post("/api/sites")
+    def add_site():
+        data = request.get_json()
+        url = site_url(data.get("url"))
+        sites = [s for s in current_sites() if s["url"] != url]
+        name = str(data.get("name") or "").strip()[:60] or urlsplit(url).netloc.removeprefix("www.")
+        return save_sites([*sites, {"name": name, "url": url, "remote": bool(data.get("remote"))}])
+
+    @app.post("/api/sites/delete")
+    def delete_site():
+        url = request.get_json().get("url")
+        return save_sites([s for s in current_sites() if s["url"] != url])
+
+    def find_vacancy(item_id) -> tuple[dict, vp.Vacancy]:
+        store = open_store(base_dir)
+        try:
+            row = next((r for r in store.results() if r["id"] == item_id), None)
+        finally:
+            store.close()
+        if not row:
+            abort(404, "вакансия не найдена")
+        return row, vp.Vacancy(row["title"], row["url"], row["source"], row["description"] or "", row["company"] or "",
+                               row["budget_or_salary"] or "")
+
+    @app.post("/api/prompt")
+    def prompt():
+        _, v = find_vacancy(request.get_json().get("id"))
+        return jsonify(text=vp.chat_prompt(v, vp.load_config(config, base_dir).get("profile")))
+
+    @app.post("/api/draft")
+    def draft():
+        data = request.get_json()
+        row, v = find_vacancy(data.get("id"))
+        if not os.getenv("ANTHROPIC_API_KEY", "").strip():
+            abort(400, "Сначала добавьте ключ Claude API в настройках")
+        cfg = vp.load_config(config, base_dir)
+        try:
+            text = vp.ClaudeScorer(cfg.get("ai") or {}, cfg.get("profile")).rewrite(
+                v, str(data.get("draft") or row["proposal_draft"] or ""), str(data.get("wish") or "").strip()[:500])
+        except vp.AIUnavailable as exc:
+            abort(400, f"Claude API: {exc}")
+        if not text:
+            abort(400, "Claude не ответил. Попробуйте ещё раз")
+        store = open_store(base_dir)
+        try:
+            store.update_result(row["id"], "proposal_draft", text)
+        finally:
+            store.close()
+        return jsonify(text=text)
 
     @app.get("/export.xlsx")
     def export():

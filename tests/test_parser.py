@@ -202,3 +202,69 @@ def test_freelancehunt_uses_rss_or_api(monkeypatch):
     monkeypatch.setenv("FREELANCEHUNT_TOKEN", "t")
     v = p.collect(Http(), {"sources": {"freelancehunt": {"enabled": True, "pages": 1}}}, None)[0]
     assert (v.budget, v.company, v.remote) == ("900 UAH", "ann", True)
+
+
+@pytest.mark.parametrize("location,text,locked", [
+    ("USA Only", "", True), ("Worldwide", "", False), ("Europe", "", False), ("", "US only please", True),
+    ("Anywhere in PT, MT in the United States", "", True), ("Anywhere in the World", "", False), ("Київ", "", False),
+    ("", "You must be located in the United States", True), ("", "Только граждане РФ", True), ("", "Клиенты из США", False),
+    ("Remote", "", False), ("Time zone: CET (+/- 3 hours)", "", False)])
+def test_country_locked(location, text, locked):
+    assert p.country_locked(vac("Copywriter", text, location=location), ["Ukraine", "Europe"]) is locked
+
+
+def test_live_interpreting_is_a_call():
+    v = vac("Переводчик с испанского", "Для проведения встречи с партнёрами нужен переводчик")
+    assert "voice_calls" in p.rejection_reason(v, CFG)
+
+
+LISTING = "<html><body><nav>" + "".join(f'<a href="/section-{c}">Раздел номер {c}</a>' for c in "abcdefgh") + "</nav><ul>" + "".join(
+    f'<li class="card"><h3><a href="/companies/{c}/vacancies/{n}?from=hot">Копірайтер у команду {n}</a></h3>'
+    f'<p>Віддалено, оплата {n} грн</p></li>' for n, c in enumerate(["ab", "cd", "ef", "gh", "ij", "kl"], 1000)) + "</ul></body></html>"
+
+
+def test_parse_unknown_site():
+    found = p.parse_listing(LISTING, "https://jobs.example.com/all", "Мой", False)
+    assert len(found) == 6 and found[0].title == "Копірайтер у команду 1000"
+    assert "оплата 1000 грн" in found[0].description and "1001" not in found[0].description
+    assert found[0].key == "https://jobs.example.com/companies/ab/vacancies/1000"
+
+
+def test_vacancy_id_in_query_is_kept():
+    a, b = vac(url="https://e.com/view?id=1&utm_source=x"), vac(url="https://e.com/view?id=2")
+    assert a.key == "https://e.com/view?id=1" and a.key != b.key
+
+
+def test_read_site_formats(monkeypatch):
+    pages = {"https://e.com/robots.txt": b"User-agent: *\nDisallow: /private", "https://e.com/api":
+             b'{"meta": {}, "jobs": [{"jobTitle": "Copywriter", "url": "/j/1", "companyName": "A", "jobGeo": "USA"}]}',
+             "https://e.com/feed": b'<?xml version="1.0"?><feed><entry><title>Writer</title><link href="https://e.com/j/2"/></entry></feed>',
+             "https://e.com/list": LISTING.encode()}
+
+    class Http:
+        def get(self, url, **kw):
+            body = pages[url]
+            return type("R", (), {"content": body, "text": body.decode(), "json": lambda self: json.loads(body)})()
+    api = p.read_site(Http(), "https://e.com/api", "E")[0]
+    assert (api.title, api.url, api.company, api.location) == ("Copywriter", "https://e.com/j/1", "A", "USA")
+    assert p.read_site(Http(), "https://e.com/feed", "E")[0].url == "https://e.com/j/2"
+    assert len(p.read_site(Http(), "https://e.com/list", "E")) == 6
+    with pytest.raises(p.SourceBlocked):
+        p.read_site(Http(), "https://e.com/private/jobs", "E")
+
+
+def test_drafts_differ_and_use_details():
+    a = p.rule_score(vac("Парсер OLX - 1000UAH", "Нужно собрать объявления о квартирах в Google Sheets.", source="Freelancehunt"), {})
+    b = p.rule_score(vac("Корректор", "Нужно вычитать учебник по биологии для школ.", source="Freelancehunt"), {"name": "Анна"})
+    assert "Google Sheets" in a.proposal_draft and "1000UAH" not in a.proposal_draft
+    assert "учебник по биологии" in b.proposal_draft and "перевед" not in b.proposal_draft and b.proposal_draft.endswith("Анна")
+
+
+def test_foreign_natives_and_video_editors_skipped():
+    for title, text in [("Proofreader", "Native Argentine Spanish. Requirements: edit texts"), ("Ищут монтажера", "Сценарий и посты готовы, удалённо")]:
+        assert p.rule_score(vac(title, text, source="Telegram @x"), {}).ai_fit_score < 70
+
+
+def test_draft_ignores_contact_networks_and_emoji():
+    d = p.rule_score(vac("💬 Копирайтер, SEO | удалёнка | зп", "Пишите в Telegram. WordPress, Wordpress.", source="Telegram @x"), {}).proposal_draft
+    assert "«Копирайтер, SEO»" in d and "вокруг WordPress." in d
