@@ -135,3 +135,8 @@ leadgen/
 | Google: HTTP 403 | включите Places API (New) и оплату, проверьте ограничения ключа |
 | 2GIS: код 403 | ключ не активен или нет прав |
 | Достигнут месячный лимит | дождитесь нового месяца или поднимите `monthly_limits` |
+
+## Страница с лидами, тексты и макеты
+
+- `python web/make_data.py output/ФАЙЛ.csv` готовит `web/leads.json` для страницы `web/index.html`. Сообщения берутся из `web/texts.py`.
+- `node mockups/make.js web/img` рисует картинки-примеры из `mockups/site.html` (нужен Playwright). Названия, цены и адреса в макетах выдуманы.

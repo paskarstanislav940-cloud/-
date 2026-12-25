@@ -40,6 +40,8 @@ textarea{width:100%;min-height:150px;font:inherit;padding:12px;border-radius:6px
 .more a:not(.go){color:var(--redtext);overflow-wrap:anywhere}
 .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;font-size:15px}
 .warn{margin:0;font-size:15px;font-weight:500;color:var(--redtext)}
+details{border:1px solid var(--line);border-radius:6px;padding:0 16px;margin-bottom:18px}summary{font-weight:600;font-size:18px;padding:12px 0;cursor:pointer}details p{margin:0 0 12px;max-width:70ch}#reply{flex:1 1 300px;margin:0;font-weight:500}
+.shots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:16px 0}figure{margin:0}.shots img{display:block;width:100%;height:auto;border-radius:6px}figcaption{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding-top:8px}@media(max-width:800px){.shots{grid-template-columns:1fr 1fr}}
 #next{margin:18px auto;display:block}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;width:max-content;max-width:90vw}
 #toast:empty{display:none}
@@ -47,6 +49,15 @@ textarea{width:100%;min-height:150px;font:inherit;padding:12px;border-radius:6px
 </style></head><body>
 <header><h1>Барбершопы Украины</h1><p>Нажмите «Написать»: сообщение скопируется, а переписка откроется. Останется вставить и отправить. <span id="done"></span></p></header>
 <main>
+<details id="ex"><summary>Примеры сайтов для клиента</summary>
+<p>Когда спросят «покажите», отправьте одну или две картинки и этот текст. Названия и цены на них выдуманы, это макеты.</p>
+<div class="row"><p id="reply" lang="uk">Ось приклади. Це макети, щоб було видно, як може виглядати. Для вас зроблю з вашими фото, цінами і назвою. Який більше подобається?</p><button id="rc">Скопировать текст</button></div>
+<div class="shots">
+<figure><img src="img/1-gostro.jpg" loading="lazy" width="1080" height="1350" alt="Красный сайт с бритвой"><figcaption>Дерзкий<button data-img="1-gostro" hidden>Скачать</button></figcaption></figure>
+<figure><img src="img/2-vusan.jpg" loading="lazy" width="1080" height="1350" alt="Жёлтый сайт с усатым героем"><figcaption>Весёлый<button data-img="2-vusan" hidden>Скачать</button></figcaption></figure>
+<figure><img src="img/3-komora.jpg" loading="lazy" width="1080" height="1350" alt="Бордовый сайт с креслом"><figcaption>Солидный<button data-img="3-komora" hidden>Скачать</button></figcaption></figure>
+<figure><img src="img/4-chub.jpg" loading="lazy" width="1080" height="1350" alt="Светлый сайт с выбором стрижки"><figcaption>Молодёжный<button data-img="4-chub" hidden>Скачать</button></figcaption></figure>
+</div></details>
 <div class="tools">
  <div class="row seg" id="prs" role="group" aria-label="Что с сайтом"></div>
  <div class="row"><input type="search" id="q" placeholder="Название, адрес или телефон" aria-label="Поиск">
@@ -124,6 +135,13 @@ $('q').addEventListener('input',e=>{f.q=e.target.value;refilter()});
 for(const k of['city','st'])$(k).addEventListener('change',e=>{f[k]=e.target.value;refilter()});
 for(const k of['sure','ph'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;refilter()});
 $('next').addEventListener('click',()=>{limit+=PAGE;draw()});
+$('rc').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('reply').textContent);say('Текст скопирован')}catch{say('Не получилось: выделите текст вручную')}});
+(async()=>{
+  const dl=await window.claude?.use?.('downloads')??null;if(!dl)return;
+  for(const b of document.querySelectorAll('[data-img]')){b.hidden=false;b.addEventListener('click',async()=>{
+    try{const r=await fetch('img/'+b.dataset.img+'.jpg');if(!r.ok)throw 0;await dl.save({filename:b.dataset.img+'.jpg',data:await r.blob()})}
+    catch{say('Не скачалось. Зажмите картинку или нажмите правой кнопкой и сохраните')}})}
+})();
 const sync=async()=>{
   db=await window.claude?.use?.('db')??null;if(!db)return;
   let first=true;
