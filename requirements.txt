@@ -5,3 +5,4 @@ openpyxl>=3.1
 phonenumbers>=8.13
 PyYAML>=6.0
 python-dotenv>=1.0
+osmium  # только для python -m leadgen.niches --osm

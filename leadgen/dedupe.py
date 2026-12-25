@@ -52,12 +52,13 @@ class _Union:
 def _same_place(a: Lead, b: Lead, key_a: str, key_b: str) -> bool:
     if not key_a or not key_b:
         return False
+    located = None not in (a.lat, a.lon, b.lat, b.lon)
+    meters = n.distance_m(a.lat, a.lon, b.lat, b.lon) if located else 0
+    if meters > 300:
+        return False  # сначала дешёвая проверка: сравнивать все названия на больших списках долго
     similarity = 1.0 if key_a == key_b else SequenceMatcher(None, key_a, key_b).ratio()
     contains = min(len(key_a), len(key_b)) >= 4 and (key_a in key_b or key_b in key_a)
-    if None not in (a.lat, a.lon, b.lat, b.lon):
-        meters = n.distance_m(a.lat, a.lon, b.lat, b.lon)
-        if meters > 300:
-            return False
+    if located:
         if meters < 150 and similarity == 1.0:
             return True
         if meters < 60 and (similarity >= 0.85 or contains):

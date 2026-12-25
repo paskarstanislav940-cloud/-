@@ -20,6 +20,7 @@ PAGES = {
     "/js": (200, '<html><head><meta name="viewport" content="width=device-width"></head><body><div id=root></div>'
                  "<script>" + "x=1;" * 100 + "</script></body></html>"),
     "/404": (404, "no"),
+    "/": (404, "no"),
     "/403": (403, "no"),
     "/parked": (200, "<title>x</title>This domain is for sale"),
     "/meta": (200, '<meta http-equiv="refresh" content="0; url=https://linktr.ee/ostry">'),
@@ -47,7 +48,7 @@ def server():
 
 @pytest.mark.parametrize("path,state,booking", [
     ("/good", "ok", "yes"), ("/phone", "ok", "no"), ("/old", "ok", "no"), ("/js", "ok", "unknown"),
-    ("/404", "down", "unknown"), ("/403", "blocked", "unknown"), ("/parked", "parked", "unknown"),
+    ("/404", "blocked", "unknown"), ("/", "down", "unknown"), ("/403", "blocked", "unknown"), ("/parked", "parked", "unknown"),
     ("/meta", "redirect", "unknown"),
 ])
 def test_audit(server, path, state, booking):

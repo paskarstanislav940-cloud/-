@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<title>Барбершопы Украины</title>
-<meta name="claude:search" content="Рабочий список барбершопов семи городов Украины для продажи сайтов. Можно искать и фильтровать по городу и состоянию сайта, скопировать готовое сообщение, сразу открыть переписку и отметить результат. Красно-синяя страница с полосами барберского столба, по сути мини-CRM или база лидов.">
+<title>Клиенты на сайты</title>
+<meta name="claude:search" content="Рабочий список барбершопов, салонов, кафе, СТО и других заведений семи городов Украины для продажи сайтов. Можно искать и фильтровать по городу и состоянию сайта, скопировать готовое сообщение, сразу открыть переписку и отметить результат. Красно-синяя страница с полосами барберского столба, по сути мини-CRM или база лидов.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Oswald:wght@600&display=swap">
 <style>
@@ -17,7 +17,7 @@ header p{margin:0;max-width:62ch}
 main{max-width:1240px;margin:auto;padding:20px max(3vw,16px) 60px}
 .tools{display:grid;gap:12px;margin-bottom:14px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-button,select,input[type=search],.go{font:inherit;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 14px;cursor:pointer}
+select{max-width:100%}button,select,input[type=search],.go{font:inherit;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 14px;cursor:pointer}
 input[type=search]{flex:1 1 220px;cursor:text}
 button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 label{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
@@ -47,10 +47,10 @@ details{border:1px solid var(--line);border-radius:6px;padding:0 16px;margin-bot
 #toast:empty{display:none}
 @media(max-width:520px){header{padding-left:48px}.tools .seg button{flex:1 1 40%;padding:0 8px}}
 </style></head><body>
-<header><h1>Барбершопы Украины</h1><p>Нажмите «Написать»: сообщение скопируется, а переписка откроется. Останется вставить и отправить. <span id="done"></span></p></header>
+<header><h1>Клиенты на сайты</h1><p>Нажмите «Написать»: сообщение скопируется, а переписка откроется. Останется вставить и отправить. <span id="done"></span></p></header>
 <main>
 <details id="ex"><summary>Примеры сайтов для клиента</summary>
-<p>Когда спросят «покажите», отправьте одну или две картинки и этот текст. Названия и цены на них выдуманы, это макеты.</p>
+<p>Это макеты для барбершопов. Когда спросят «покажите», отправьте одну или две картинки и этот текст. Названия и цены на них выдуманы.</p>
 <div class="row"><p id="reply" lang="uk">Ось приклади. Це макети, щоб було видно, як може виглядати. Для вас зроблю з вашими фото, цінами і назвою. Який більше подобається?</p><button id="rc">Скопировать текст</button></div>
 <div class="shots">
 <figure><img src="img/1-gostro.jpg" loading="lazy" width="1080" height="1350" alt="Красный сайт с бритвой"><figcaption>Дерзкий<button data-img="1-gostro" hidden>Скачать</button></figcaption></figure>
@@ -61,7 +61,7 @@ details{border:1px solid var(--line);border-radius:6px;padding:0 16px;margin-bot
 <div class="tools">
  <div class="row seg" id="prs" role="group" aria-label="Что с сайтом"></div>
  <div class="row"><input type="search" id="q" placeholder="Название, адрес или телефон" aria-label="Поиск">
- <select id="city" aria-label="Город"></select><select id="st" aria-label="Статус"></select></div>
+ <select id="niche" aria-label="Ниша"></select><select id="city" aria-label="Город"></select><select id="st" aria-label="Статус"></select></div>
  <div class="row"><label><input type="checkbox" id="sure"> Только проверенные</label><label><input type="checkbox" id="ph"> С телефоном</label></div>
 </div>
 <p id="count" role="status">Загружаю список…</p><ul id="list"></ul><button id="next" hidden>Показать ещё</button>
@@ -76,12 +76,13 @@ const PAGE=40, KEY='barber-leads';
 let leads=[],marks={},shown=[],limit=PAGE,openId='',db=null,timer;
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+k))??d}catch{return d}};
 const keep=(k,v)=>{try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}};
-const f=Object.assign({pr:'HOT',city:'',st:'new',sure:true,ph:false,q:''},load('-filter',{}));
+const f=Object.assign({pr:'HOT',niche:'',city:'',st:'new',sure:true,ph:false,q:''},load('-filter',{}));
 const say=t=>{$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3500)};
 const text=l=>marks[l.id]?.text??l.msg;
-const pass=(l,pr)=>{
+const BARB='Барбершопы',nicheOf=l=>l.niche||BARB;
+const pass=(l,pr,any)=>{
   const s=marks[l.id]?.status||'new',q=f.q.trim().toLowerCase(),d=q.replace(/\D/g,'');
-  return (pr==='ALL'||l.pr===pr)&&(!f.city||l.city===f.city)&&(f.st==='all'||s===f.st)&&(!f.sure||l.conf==='high')&&(!f.ph||l.phone)
+  return (pr==='ALL'||l.pr===pr)&&(any||!f.niche||nicheOf(l)===f.niche)&&(!f.city||l.city===f.city)&&(f.st==='all'||s===f.st)&&(!f.sure||l.conf==='high')&&(!f.ph||l.phone)
     &&(!q||[l.name,l.address,l.ig,l.site].join(' ').toLowerCase().includes(q)||(d.length>4&&(l.phone||'').replace(/\D/g,'').includes(d.replace(/^0/,''))));
 };
 const goLabel=l=>({Instagram:'Написать в Instagram',WhatsApp:'Написать в WhatsApp',Facebook:'Открыть Facebook','Звонок':'Позвонить','Почта':'Написать на почту'}[l.channel]||'Открыть карточку');
@@ -90,7 +91,7 @@ const go=(l,long)=>{const u=/^(https?:|tel:|mailto:)/.test(l.url||'')?l.url:web(
 const link=(u,t)=>web(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`:'';
 const inner=l=>{
   const s=marks[l.id]?.status,open=openId===l.id;
-  const meta=[l.city,l.rating&&`${l.rating} из 5${l.reviews?`, отзывов: ${l.reviews}`:''}`,l.phone?.split(', ')[0]].filter(Boolean).map(esc).join(' · ');
+  const meta=[f.niche?'':nicheOf(l),l.city,l.rating&&`${l.rating} из 5${l.reviews?`, отзывов: ${l.reviews}`:''}`,l.phone?.split(', ')[0]].filter(Boolean).map(esc).join(' · ');
   return `<div class="top"><div><button class="name" data-open aria-expanded="${open}">${esc(l.name||'Без названия')}</button><span class="meta">${s?`<span class="tag">${ST[s]}</span> · `:''}${meta}</span></div>${go(l)}
   <p class="pain">${esc(l.pain.replace(/ \[.*?\]/,''))}</p></div>`+(!open?'':`<div class="more">
   ${l.conf!=='high'?'<p class="warn">Сначала проверьте вручную: город или отсутствие сайта не подтверждены.</p>':''}
@@ -103,11 +104,14 @@ const byId=id=>leads.find(l=>l.id===id);
 const paint=id=>{const li=$('l-'+id),l=byId(id);if(!li||!l)return;li.className=(openId===id?'open ':'')+(marks[id]?.status?'finished':'');li.innerHTML=inner(l)};
 const totals=()=>{
   $('prs').innerHTML=Object.entries(PR).map(([k,v])=>`<button id="p-${k}" data-pr="${k}" aria-pressed="${f.pr===k}">${v} ${leads.filter(l=>pass(l,k)).length}</button>`).join('');
+  const c={};for(const l of leads)if(pass(l,f.pr,1))c[nicheOf(l)]=(c[nicheOf(l)]||0)+1;
+  for(const o of $('niche').options)o.textContent=(o.value||'Все ниши')+' ('+(o.value?c[o.value]||0:Object.values(c).reduce((a,b)=>a+b,0))+')';
   const n=Object.values(marks).filter(m=>m.status).length;$('done').textContent=n?`Уже обработано: ${n}.`:'';
 };
 const draw=()=>{
   shown=leads.filter(l=>pass(l,f.pr));totals();
-  $('count').textContent=shown.length?`Найдено: ${shown.length}. Сверху самые перспективные.`:'Ничего не найдено. Смягчите фильтры.';
+  const more=f.sure?leads.filter(l=>{f.sure=false;const r=pass(l,f.pr);f.sure=true;return r}).length-shown.length:0;
+  $('count').textContent=(shown.length?`Найдено: ${shown.length}. Сверху самые перспективные.`:'Ничего не найдено.')+(more?` Ещё ${more} без проверки: снимите галочку «Только проверенные».`:shown.length?'':' Смягчите фильтры.');
   $('list').innerHTML=shown.slice(0,limit).map(l=>`<li id="l-${l.id}" class="${openId===l.id?'open ':''}${marks[l.id]?.status?'finished':''}">${inner(l)}</li>`).join('');
   $('next').hidden=shown.length<=limit;
 };
@@ -132,7 +136,7 @@ $('list').addEventListener('input',e=>{if(e.target.matches('textarea')){const id
 $('list').addEventListener('change',e=>{if(e.target.matches('textarea'))save(e.target.id.slice(2),{text:e.target.value})});
 $('prs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){f.pr=b.dataset.pr;refilter();$('p-'+f.pr).focus()}});
 $('q').addEventListener('input',e=>{f.q=e.target.value;refilter()});
-for(const k of['city','st'])$(k).addEventListener('change',e=>{f[k]=e.target.value;refilter()});
+for(const k of['niche','city','st'])$(k).addEventListener('change',e=>{f[k]=e.target.value;refilter()});
 for(const k of['sure','ph'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;refilter()});
 $('next').addEventListener('click',()=>{limit+=PAGE;draw()});
 $('rc').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('reply').textContent);say('Текст скопирован')}catch{say('Не получилось: выделите текст вручную')}});
@@ -162,6 +166,9 @@ const start=async()=>{
   const cities=[...new Set(leads.map(l=>l.city))].sort((a,b)=>a.localeCompare(b,'uk'));
   $('city').innerHTML='<option value="">Все города</option>'+cities.map(c=>`<option>${esc(c)}</option>`).join('');
   $('st').innerHTML='<option value="new">Новые</option><option value="all">Любой статус</option>'+Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+  const niches=[...new Set(leads.map(nicheOf))].sort((a,b)=>(b===BARB)-(a===BARB)||a.localeCompare(b,'ru'));
+  if(!niches.includes(f.niche))f.niche='';
+  $('niche').innerHTML='<option value=""></option>'+niches.map(n=>`<option value="${esc(n)}"></option>`).join('');$('niche').value=f.niche;
   $('q').value=f.q;$('city').value=f.city;$('st').value=f.st;$('sure').checked=f.sure;$('ph').checked=f.ph;
   draw();sync();
 };

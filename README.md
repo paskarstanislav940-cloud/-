@@ -140,3 +140,16 @@ leadgen/
 
 - `python web/make_data.py output/ФАЙЛ.csv` готовит `web/leads.json` для страницы `web/index.html`. Сообщения берутся из `web/texts.py`.
 - `node mockups/make.js web/img` рисует картинки-примеры из `mockups/site.html` (нужен Playwright). Названия, цены и адреса в макетах выдуманы.
+
+## Другие ниши: салоны, кафе, СТО, стоматологии и ещё 40
+
+```bash
+pip install osmium
+python -m leadgen.niches --city "Київ,Львів" --osm папка_с_pbf
+python web/make_data.py output/БАРБЕРШОПЫ.csv output/niches-....csv
+```
+
+- Список ниш, запросы и слова для сообщений лежат в `leadgen/niches.py`, новую нишу можно добавить одной строкой.
+- Google Maps через Serper: 3 кредита на нишу в каждом городе, до 20 заведений за запрос. `--no-google` работает без ключа.
+- Файлы `.osm.pbf` по областям: https://download.openstreetmap.fr/extracts/europe/ukraine/ (бесплатно).
+- `confidence`: high - можно писать; medium - Google не знает о сайте, но поиском это не проверено; low - данные только из OpenStreetMap, посмотрите вручную.

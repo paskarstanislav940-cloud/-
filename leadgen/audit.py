@@ -172,7 +172,11 @@ def audit_site(url: str, slow_seconds: float = 4.0) -> Audit:
     if resp.status_code >= 400:
         protected = CHALLENGE.search(html) or "cf-mitigated" in resp.headers
         dead = resp.status_code in (404, 410) or (resp.status_code >= 500 and not protected)
-        result.state = "down" if dead else "blocked"
+        # HTTPS не ответил, а ошибка пришла по HTTP: её мог отдать прокси, а не сам сайт.
+        doubtful = bool(errors) and not resp.url.startswith("https")
+        # Удалена одна страница: сам сайт при этом может работать.
+        doubtful |= resp.status_code in (404, 410) and bool(urlsplit(url).path.strip("/"))
+        result.state = "down" if dead and not doubtful else "blocked"
         result.error = f"HTTP {resp.status_code}"
         return result
     if CHALLENGE.search(html[:20000]) and len(html) < 20000:

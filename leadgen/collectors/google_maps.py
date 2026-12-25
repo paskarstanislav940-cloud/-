@@ -143,11 +143,11 @@ def _serper_tile(ctx: Context, lang: str, query: str, tile: list[float] | None, 
     return True
 
 
-def parse_serper(ctx: Context, place: dict) -> Lead | None:
+def parse_serper(ctx: Context, place: dict, any_niche: bool = False) -> Lead | None:
     name = place.get("title", "")
     source_id = place.get("placeId") or place.get("cid")
     category = " ".join([place.get("type") or "", *(place.get("types") or [])])
-    if not source_id or not ctx.is_niche(f"{name} {category}") or ctx.is_excluded(name):
+    if not source_id or ctx.is_excluded(name) or not (any_niche or ctx.is_niche(f"{name} {category}")):
         return None
     lat, lon, box = place.get("latitude"), place.get("longitude"), ctx.geo.bbox
     if box and lat is not None and lon is not None and not (box[0] <= lat <= box[2] and box[1] <= lon <= box[3]):

@@ -38,10 +38,14 @@ def is_barber(ctx: Context, tags: dict) -> bool:
 
 def parse(ctx: Context, element: dict) -> Lead | None:
     tags = element.get("tags") or {}
-    name = tags.get("name") or tags.get("brand") or ""
-    if not name or not is_barber(ctx, tags):
+    if not (tags.get("name") or tags.get("brand")) or not is_barber(ctx, tags):
         return None
-    s = ctx.settings
+    return tags_to_lead(ctx, element)
+
+
+def tags_to_lead(ctx: Context, element: dict) -> Lead:
+    tags, s = element["tags"], ctx.settings
+    name = tags.get("name") or tags.get("brand")
 
     def values(*keys: str) -> list[str]:
         return [v.strip() for k in keys for v in tags.get(k, "").split(";") if v.strip()]
