@@ -96,7 +96,7 @@ TRADE = frozenset(fold(x).replace("'", "") for x in (
     "сто автосервіс автосервис шиномонтаж автомийка автомойка мийка детейлінг detailing ремонт квартир під ключ "
     "меблі мебель кухні замовлення заказ клінінг клининг клінінгова компанія прибирання кафе кав'ярня кофейня cafe coffee "
     "ресторан restaurant бар bar торти торты кондитерська кондитерская квіти цветы букети flowers доставка магазин "
-    "курси курсы англійської английского мови школа автошкола дитячий детский розвитку танців танцев танцю танца татуировки татуювань dance фітнес фитнес "
+    "курси курсы англійської английского мови школа автошкола дитячий детский розвитку нарощування наращивание торт ламінування ламинирование брів ресницы обучение навчання мікроблейдинг микроблейдинг самообслуговування самообслуживание практикующий практикуючий танців танцев танцю танца татуировки татуювань dance фітнес фитнес "
     "fitness клуб club gym йога yoga фотостудія фотостудия фотограф photo телефонів телефонов сервісний сервис сервіс "
     "ательє ателье пошиття одягу одежды адвокат юрист нотаріус нотариус готель отель hotel hostel хостел оптика зоомагазин "
     "аптека пекарня видавництво іноземних иностранных мов масажу массажа клініки приватна сімейна центру хімчистка химчистка друкарня автозапчастини автозапчасти послуги і та и для the a of").split())
@@ -106,7 +106,7 @@ STATE_SITES = ("gov.ua", "sadik.ua", "klasna.com", "education.ua")
 # Государственные и коммунальные заведения сами сайт не покупают.
 STATE = re.compile(
     r"\b(ЗДО|ДНЗ|КНП|КЗ|КП|КУ|ЦПМСД|НВК|ДЮСШ|СЮСШ)\b|державн|государствен|комунальн|коммунальн|муніципальн|первинної мед|"
-    r"амбулаторія|поліклініка|поликлиника|міськ\w+ (лікарн|клініч)|пологов|диспансер|нотаріальна контора", re.I)
+    r"амбулаторія|дошкільн|дошкольн|ясла|спеціальна школа|спортивна школа|музична школа|поліклініка|поликлиника|міськ\w+ (лікарн|клініч)|пологов|диспансер|нотаріальна контора", re.I)
 BY_LABEL = {x.label: x for x in NICHES}
 BY_TAG = {tag: x for x in NICHES for tag in x.osm}
 # Уточняющие метки важнее общих: beauty=nails важнее shop=beauty.
@@ -198,8 +198,9 @@ def process(contexts: dict[str, Context], skip: set[str]) -> list[dict]:
             for company in dedupe(ctx.store.leads(job(city, niche)), ctx.city_words):
                 # Один и тот же салон находится по нескольким запросам: оставляем первую нишу.
                 own = [t for t in name_tokens(company.name, ctx.city_words) if t not in TRADE]
+                site = host_of(company.website or "")
                 chain = company.locations >= CHAIN or (own and signs[name_key(company.name)] >= CHAIN)
-                if chain or STATE.search(company.name) or host_of(company.website or "").endswith(STATE_SITES):
+                if chain or STATE.search(company.name) or site.endswith(STATE_SITES) or re.search(r"\bdnz|\.edu\.|\.sch\.", site):
                     continue
                 keys = company_keys(company)
                 if keys & taken:
@@ -219,6 +220,8 @@ def process(contexts: dict[str, Context], skip: set[str]) -> list[dict]:
         verdict = judge(company, audit, confirmed, s.slow_seconds)
         if verdict.pain in ("site_down", "parked") and not company.site_known:
             verdict.confidence = "medium"  # адрес сайта на OpenStreetMap мог устареть
+        if audit and verdict.pain == "no_ssl" and "только по HTTP" in audit.error:
+            verdict.confidence = "medium"  # HTTPS мог не открыться именно у нас
         row = build_row(company, verdict, audit, s.msg_lang, s.sender, city)
         row["niche"] = niche.label
         rows.append(row)

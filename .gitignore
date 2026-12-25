@@ -7,3 +7,4 @@ imports/
 __pycache__/
 .pytest_cache/
 web/leads.json
+web/found_sites.json

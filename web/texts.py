@@ -142,10 +142,23 @@ def short_name(name: str, barber: bool = True) -> str:
                 words.pop(0)
             while len(words) > 1 and fold(words[-1]) in ("studiya", "studiia", "salon", "centr"):
                 words.pop()
-            if sum(map(len, words)) >= 3:
-                part = " ".join(words)
+            # После «ремонт» или «студія» остаются обрывки вроде «комп'ютерів» и «жінок»: имя с маленькой не начинается.
+            while words and re.match(r"[а-яіїєґ]", words[0]):
+                words.pop(0)
+            text = " ".join(words)
+            if words and part.split()[0] != words[0] and re.fullmatch(r"[А-ЯІЇЄҐ][а-яіїєґ’']+(ого|ої|их|ів|ов|ой)( .*)?", text):
+                words = []  # «Студия Ногтевой Эстетики»
+            part = " ".join(words)
+            own = [t for t in own_tokens(part) if t not in TRADE] if len(part) >= 3 else []
         if own and len("".join(own)) > 1 and len(part) <= 34:
             return part
+    # Длинная вывеска без разделителей: имя обычно в кавычках или латиницей.
+    if not barber:
+        quoted = re.search(r"[«\"“]([^«»\"“”]{3,30})[»\"”]", name)
+        latin = re.search(r"[A-Z][\w.&'-]*(?: [A-Z&][\w.&'-]*){0,3}", name)
+        for match in (quoted and quoted[1], latin and latin[0]):
+            if match and [t for t in own_tokens(match) if t not in TRADE]:
+                return match.strip(" .-&'")
     return ""
 
 
@@ -176,6 +189,9 @@ def message(lead: dict) -> str:
         options = [x for x in options if "карті" not in x]
     if not platform:
         options = [x for x in options if not x.startswith("Хочу") and "нормальний сайт, а не" not in x]
+    if niche and lead.get("conf") == "low" and key in ("none", "social"):
+        # Сайт может существовать: спрашиваем, а не утверждаем.
+        options = [x for x in options if re.search(r"правильно\?|є сайт\?|погано шукаю|сайт у вас є\?", x)]
     hello, body = pick(HI), pick(options)
     label = name or "вашого барбершопу"
     # Улица - всем без имени и каждому третьему с именем: видно, что пишут именно им.
