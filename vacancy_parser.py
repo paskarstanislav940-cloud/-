@@ -1277,6 +1277,31 @@ def send_telegram(rows: list[dict]) -> bool:
     return ok
 
 
+def telegram_api(token: str, method: str, **payload):
+    """Вызов Bot API. Текст ошибки requests содержит адрес с токеном, поэтому наружу он не выходит."""
+    try:
+        resp = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=payload, timeout=30)
+        data = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise RuntimeError(f"Telegram не ответил ({type(exc).__name__})") from None
+    if not data.get("ok"):
+        raise RuntimeError("Telegram не принял токен бота" if resp.status_code in (401, 404) else
+                           f"Telegram: {data.get('description') or resp.status_code}")
+    return data["result"]
+
+
+def digest_text(rows: list[dict], limit: int = 10) -> str:
+    """Одно короткое сообщение о новых вакансиях вместо десятка отдельных."""
+    lines = [f"<b>Новых вакансий: {len(rows)}</b>"]
+    for r in rows[:limit]:
+        about = ", ".join(x for x in (r["company"], r["budget_or_salary"], r["source"]) if x)
+        lines.append(f"<b>{r['ai_fit_score']}</b> <a href=\"{html.escape(r['url'], quote=True)}\">"
+                     f"{html.escape(r['title'][:120])}</a>\n{html.escape(about[:150])}")
+    if len(rows) > limit:
+        lines.append(f"И ещё {len(rows) - limit} на сайте парсера.")
+    return "\n\n".join(lines)
+
+
 # ============================== Основной процесс ==============================
 
 def collect(http: Http, cfg: dict, only: list[str] | None) -> list[Vacancy]:

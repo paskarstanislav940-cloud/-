@@ -97,3 +97,70 @@ def test_prompt_and_rewrite(client, monkeypatch):
     monkeypatch.setattr(p.ClaudeScorer, "_ask", lambda self, system, prompt, schema, title: schema(proposal_draft="Живой " + title))
     assert post(client, "/api/draft", {"id": row["id"], "wish": "короче"}).json["text"] == "Живой Копирайтер"
     assert get(client, "/api/vacancies").json[0]["proposal_draft"] == "Живой Копирайтер"
+
+
+def wait(c):
+    for _ in range(100):
+        if not get(c, "/api/run").json["running"]:
+            return get(c, "/api/run").json
+        time.sleep(0.05)
+    raise AssertionError
+
+
+def test_monitor_reports_only_new(client, monkeypatch):
+    calls, items = [], [p.Vacancy("Копирайтер", "https://example.com/1", "Djinni", "Статьи для блога. " * 30, remote=True)]
+    monkeypatch.setitem(p.SOURCES, "djinni", lambda http, cfg: iter(items))
+    monkeypatch.setattr(p, "telegram_api", lambda token, method, **kw: calls.append(kw["text"]))
+    monitor = client.application.extensions["monitor"]
+    monitor.tick(1000)
+    assert not get(client, "/api/run").json["running"] and monitor.next_at is None
+    on = {"enabled": True, "minutes": 60, "min_score": 60, "telegram": True}
+    assert post(client, "/api/monitor", {**on, "minutes": 1}).status_code == 400
+    assert post(client, "/api/monitor", on).json["enabled"]
+    monitor.tick(1000)
+    assert wait(client)["monitor"]["batch"] == 1 and len(calls) == 1
+    items.append(p.Vacancy("Корректор <книг>", "https://example.com/2", "Djinni", "Вычитка текста. " * 30, remote=True))
+    monitor.tick(2000)
+    assert wait(client)["monitor"]["batch"] == 1
+    monitor.tick(1000 + 3600)
+    state = wait(client)["monitor"]
+    assert state["last"] == ["Корректор <книг>"] and "Корректор &lt;книг&gt;" in calls[1] and "Копирайтер" not in calls[1]
+    monitor.tick(1000 + 7200)
+    assert wait(client)["monitor"]["batch"] == 2 and len(calls) == 2
+    post(client, "/api/settings", get(client, "/api/settings").json)
+    assert get(client, "/api/monitor").json["enabled"]
+
+
+def test_unsent_notification_is_retried(client, monkeypatch):
+    post(client, "/api/monitor", {"enabled": True, "minutes": 60, "min_score": 60, "telegram": True})
+    monitor, sent = client.application.extensions["monitor"], []
+
+    def fail(*a, **kw): raise RuntimeError("Telegram не ответил")
+    monkeypatch.setattr(p, "telegram_api", fail)
+    row = {"id": "1", "title": "Автор", "url": "https://e.com", "company": "", "budget_or_salary": "", "source": "X", "ai_fit_score": 80}
+    monitor.found([row])
+    assert monitor.error
+    monkeypatch.setattr(p, "telegram_api", lambda *a, **kw: sent.append(kw["text"]))
+    monitor.found([])
+    assert len(sent) == 1 and not monitor.error
+
+
+def test_connect_telegram(client, monkeypatch):
+    for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+        monkeypatch.setenv(key, "")
+    updates = []
+    monkeypatch.setattr(p, "telegram_api", lambda token, method, **kw: {"getMe": {"username": "my_bot"}, "getUpdates": updates}.get(method))
+    token = "123456:" + "a" * 35
+    assert post(client, "/api/monitor/telegram", {"token": "мусор"}).status_code == 400
+    assert "@my_bot" in post(client, "/api/monitor/telegram", {"token": token}).json["error"]
+    updates.append({"message": {"chat": {"id": 77, "type": "private", "first_name": "Анна"}}})
+    assert post(client, "/api/monitor/telegram", {"token": token}).json["name"] == "Анна"
+    assert get(client, "/api/monitor").json["connected"] and "77" in (client.base / ".env").read_text()
+
+
+def test_telegram_error_hides_token(monkeypatch):
+    def boom(url, **kw): raise p.requests.ConnectionError(url)
+    monkeypatch.setattr(p.requests, "post", boom)
+    with pytest.raises(RuntimeError) as err:
+        p.telegram_api("123:secret", "getMe")
+    assert "secret" not in str(err.value)

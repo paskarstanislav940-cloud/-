@@ -6,9 +6,11 @@ import argparse
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import threading
+import time
 import webbrowser
 from collections import deque
 from pathlib import Path
@@ -24,6 +26,8 @@ BASE_DIR = vp.BASE_DIR
 MARKS = ("new", "saved", "applied", "hidden")
 KEYS = ("ANTHROPIC_API_KEY", "FREELANCEHUNT_TOKEN")
 APP_ID = "vacancy-parser"
+INTERVALS = (30, 60, 120, 240, 720)  # минуты; чаще незачем и невежливо к сайтам
+MONITOR = {"enabled": False, "minutes": 60, "min_score": 60, "use_ai": False, "telegram": False}
 
 
 class LogTail(logging.Handler):
@@ -45,28 +49,93 @@ class Job:
         self.tail = LogTail()
         vp.log.addHandler(self.tail)
 
-    def start(self, cfg: dict, no_ai: bool, rescore: bool) -> bool:
+    def start(self, cfg: dict, no_ai: bool, rescore: bool, on_new=None) -> bool:
+        """on_new получает вакансии, которых до этого поиска не было."""
         with self.lock:
             if self.running:
                 return False
             self.running, self.error = True, ""
         self.tail.lines.clear()
-        threading.Thread(target=self._work, args=(cfg, no_ai, rescore), daemon=True).start()
+        threading.Thread(target=self._work, args=(cfg, no_ai, rescore, on_new), daemon=True).start()
         return True
 
-    def _work(self, cfg: dict, no_ai: bool, rescore: bool) -> None:
+    def _work(self, cfg: dict, no_ai: bool, rescore: bool, on_new) -> None:
         try:
             store = open_store(self.base_dir)
             # Пустой сайт при непустой истории: раньше запускали версию без сайта.
-            if rescore or not store.results():
+            known = {r["id"] for r in store.results()}
+            if rescore or not known:
                 store.forget_seen()
             store.close()
             vp.run(cfg, no_ai=no_ai, base_dir=self.base_dir, site=True)
+            if on_new:
+                store = open_store(self.base_dir)
+                rows = [r for r in store.results() if r["id"] not in known]
+                store.close()
+                on_new(rows)
         except (Exception, SystemExit) as exc:
             vp.log.exception("Поиск остановился")
             self.error = str(exc) or type(exc).__name__
         finally:
             self.running = False
+
+
+class Monitor:
+    """Повторяет поиск по расписанию и сообщает только о новых вакансиях."""
+
+    def __init__(self, base_dir: Path, config: Path, job: Job):
+        self.base_dir, self.config, self.job = base_dir, config, job
+        self.next_at: float | None = None
+        self.batch, self.fresh, self.last, self.unsent, self.error = 0, [], [], [], ""
+
+    def settings(self) -> dict:
+        return {**MONITOR, **(read_overlay(self.base_dir).get("monitor") or {})}
+
+    def tick(self, now: float) -> None:
+        options = self.settings()
+        if not options["enabled"]:
+            self.next_at = None
+            return
+        if self.next_at is None or now >= self.next_at:
+            cfg = vp.load_config(self.config, self.base_dir)
+            if self.job.start(cfg, no_ai=not options["use_ai"], rescore=False, on_new=self.found):
+                self.next_at = now + options["minutes"] * 60
+
+    def found(self, rows: list[dict]) -> None:
+        options = self.settings()
+        rows = [r for r in rows if r["ai_fit_score"] >= options["min_score"]]
+        if rows:
+            self.last = [r["title"] for r in rows]
+            self.fresh = [r["id"] for r in rows] + self.fresh
+            self.batch += 1
+            vp.log.info("Мониторинг: новых вакансий %d", len(rows))
+        if not options["telegram"]:
+            self.unsent, self.error = [], ""
+            return
+        self.unsent = rows + self.unsent  # не дошло в прошлый раз, уйдёт сейчас
+        if not self.unsent:
+            return
+        try:
+            vp.telegram_api(os.getenv("TELEGRAM_BOT_TOKEN", ""), "sendMessage", chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
+                            text=vp.digest_text(self.unsent), parse_mode="HTML", link_preview_options={"is_disabled": True})
+            self.unsent, self.error = [], ""
+        except RuntimeError as exc:
+            self.error = str(exc)
+            vp.log.error("Уведомление не отправлено: %s", exc)
+
+    def state(self) -> dict:
+        return {"enabled": self.settings()["enabled"], "next_at": self.next_at, "batch": self.batch,
+                "fresh": self.fresh, "last": self.last, "error": self.error}
+
+    def loop(self) -> None:
+        # Сверяемся с часами, а не спим весь интервал: после сна компьютера проверка начнётся сразу.
+        while True:
+            time.sleep(5)
+            try:
+                self.tick(time.time())
+            except (Exception, SystemExit) as exc:
+                vp.log.error("Мониторинг: %s", exc)
+                time.sleep(60)
 
 
 def open_store(base_dir: Path) -> vp.SeenStore:
@@ -147,6 +216,7 @@ def create_app(base_dir: Path = BASE_DIR, config: Path | None = None) -> Flask:
     app = Flask(__name__, static_folder=None)
     config = config or base_dir / "config.yaml"
     job = Job(base_dir)
+    monitor = app.extensions["monitor"] = Monitor(base_dir, config, job)
 
     @app.before_request
     def only_this_page():
@@ -203,7 +273,7 @@ def create_app(base_dir: Path = BASE_DIR, config: Path | None = None) -> Flask:
 
     @app.get("/api/run")
     def run_status():
-        return jsonify(running=job.running, error=job.error, log=list(job.tail.lines))
+        return jsonify(running=job.running, error=job.error, log=list(job.tail.lines), monitor=monitor.state())
 
     @app.post("/api/run")
     def run_start():
@@ -211,7 +281,50 @@ def create_app(base_dir: Path = BASE_DIR, config: Path | None = None) -> Flask:
         cfg = vp.load_config(config, base_dir)
         if not job.start(cfg, no_ai=not data.get("use_ai"), rescore=bool(data.get("rescore"))):
             abort(409, "Поиск уже идёт")
+        if monitor.next_at:
+            monitor.next_at = time.time() + monitor.settings()["minutes"] * 60
         return jsonify(ok=True)
+
+    def monitor_page():
+        return jsonify(**monitor.settings(), connected=bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip() and
+                                                            os.getenv("TELEGRAM_CHAT_ID", "").strip()),
+                       has_key=bool(os.getenv("ANTHROPIC_API_KEY", "").strip()), error=monitor.error)
+
+    @app.get("/api/monitor")
+    def monitor_get():
+        return monitor_page()
+
+    @app.post("/api/monitor")
+    def monitor_save():
+        data = request.get_json()
+        if data.get("minutes") not in INTERVALS or data.get("min_score") not in (60, 75, 90):
+            abort(400, "неверное значение")
+        old, new = monitor.settings(), {k: data[k] if k in ("minutes", "min_score") else bool(data.get(k)) for k in MONITOR}
+        write_overlay(base_dir, {**read_overlay(base_dir), "monitor": new})
+        if old["minutes"] != new["minutes"] and monitor.next_at:
+            monitor.next_at = time.time() + new["minutes"] * 60
+        return monitor_page()
+
+    @app.post("/api/monitor/telegram")
+    def monitor_telegram():
+        """Находит чат человека, который написал боту, и шлёт туда проверочное сообщение."""
+        token = str(request.get_json().get("token") or "").strip() or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+        if not re.fullmatch(r"\d+:[\w-]{30,}", token, re.A):
+            abort(400, "Это не похоже на токен бота. Скопируйте его из ответа @BotFather целиком")
+        try:
+            bot = vp.telegram_api(token, "getMe")["username"]
+            chats = [m["chat"] for u in vp.telegram_api(token, "getUpdates")
+                     if (m := u.get("message")) and m["chat"]["type"] == "private"]
+            if not chats:
+                abort(400, f"Откройте в Telegram бота @{bot}, нажмите «Старт» и попробуйте ещё раз")
+            chat = chats[-1]
+            vp.telegram_api(token, "sendMessage", chat_id=chat["id"], text="Готово! Сюда будут приходить новые вакансии.")
+        except RuntimeError as exc:
+            abort(400, str(exc))
+        for name, value in (("TELEGRAM_BOT_TOKEN", token), ("TELEGRAM_CHAT_ID", str(chat["id"]))):
+            set_key(base_dir / ".env", name, value)
+            os.environ[name] = value
+        return jsonify(name=chat.get("first_name") or chat.get("username") or "", bot=bot)
 
     @app.get("/api/settings")
     def settings():
@@ -225,6 +338,7 @@ def create_app(base_dir: Path = BASE_DIR, config: Path | None = None) -> Flask:
         if any(not v.isascii() or not v.isprintable() or " " in v for v in keys.values()):
             abort(400, "В ключе лишние символы. Скопируйте его ещё раз целиком")
         overlay["sources"]["custom"]["sites"] = current_sites()
+        overlay["monitor"] = monitor.settings()
         write_overlay(base_dir, overlay)
         for name, value in keys.items():
             set_key(base_dir / ".env", name, value)
@@ -349,6 +463,7 @@ def main() -> int:
         webbrowser.open(url)
         return 0
     app = create_app()
+    threading.Thread(target=app.extensions["monitor"].loop, daemon=True).start()
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     print(f"\nСайт открыт: {url}\nНе закрывайте это окно, пока пользуетесь сайтом.\n", flush=True)
     if not args.no_browser:

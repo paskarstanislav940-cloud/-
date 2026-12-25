@@ -63,6 +63,7 @@ details.desc{margin-top:28px}details.desc summary{cursor:pointer;font-weight:600
 .wish{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.wish input{flex:1 1 220px}
 #sites{list-style:none;margin:0;padding:0}#sites li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 #checkOut{margin-top:12px}#checkOut ul{margin:6px 0 0;padding-left:20px}
+.fresh{color:var(--accent,#1d55c4);font-weight:600}
 #back{display:none;margin-bottom:16px}
 dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:10px;
  background:var(--panel);color:var(--ink);padding:0}
@@ -92,6 +93,7 @@ label.f small,.hint{color:var(--soft);font-size:14px}
 <body>
 <header>
  <h1>Вакансии для работы с Claude</h1>
+ <button id="monBtn">Мониторинг</button>
  <button id="siteBtn">Добавить сайт</button>
  <button id="settingsBtn">Настройки</button>
  <button id="exportBtn">Скачать Excel</button>
@@ -105,6 +107,7 @@ label.f small,.hint{color:var(--soft);font-size:14px}
    <input id="q" type="search" placeholder="Поиск по названию и описанию" aria-label="Поиск">
    <select id="fStatus" aria-label="Статус"><option value="">Любая пригодность</option><option>AI-ONLY</option><option>HYBRID</option></select>
    <select id="fSource" aria-label="Источник"></select>
+   <select id="fSort" style="flex:1 1 100%;grid-column:1/-1" aria-label="Порядок"><option value="">Сначала подходящие</option><option value="new">Сначала найденные недавно</option></select>
   </div>
   <ul id="list"></ul>
  </section>
@@ -119,6 +122,27 @@ label.f small,.hint{color:var(--soft);font-size:14px}
  </div>
  <p class="err" id="runErr" hidden></p>
  <div class="foot"><button value="cancel">Отмена</button><button type="button" class="main" id="runGo">Начать поиск</button></div>
+</form></dialog>
+
+<dialog id="monDlg" aria-labelledby="monTitle"><form id="monForm">
+ <h2 id="monTitle">Мониторинг</h2>
+ <div style="display:grid;gap:14px">
+  <label class="check"><input type="checkbox" name="enabled"><span>Искать новые вакансии самому<br><span class="hint">Работает, пока открыто чёрное окно и компьютер не спит.</span></span></label>
+  <div class="two">
+   <label class="f">Как часто<select name="minutes"><option value="30">Каждые 30 минут</option><option value="60">Каждый час</option><option value="120">Каждые 2 часа</option><option value="240">Каждые 4 часа</option><option value="720">Каждые 12 часов</option></select></label>
+   <label class="f">О каких сообщать<select name="min_score"><option value="60">Обо всех подходящих</option><option value="75">От 75 баллов</option><option value="90">Только AI-ONLY, от 90</option></select></label>
+  </div>
+  <label class="check"><input type="checkbox" name="use_ai"><span>Оценивать через Claude<br><span class="hint" id="monAi"></span></span></label>
+  <label class="check"><input type="checkbox" name="browser"><span>Уведомления на этом компьютере<br><span class="hint">Приходят, пока вкладка с сайтом открыта, даже если вы в другой программе.</span></span></label>
+  <label class="check"><input type="checkbox" name="telegram"><span>Уведомления в Telegram на телефон<br><span class="hint" id="monTg"></span></span></label>
+  <details id="tgSetup"><summary>Подключить Telegram</summary>
+   <ol style="margin:8px 0;padding-left:20px"><li>Откройте в Telegram <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a>, отправьте /newbot и придумайте имя.</li><li>Откройте своего нового бота и нажмите «Старт».</li><li>Вставьте сюда токен, который прислал BotFather.</li></ol>
+   <div class="wish"><input name="token" type="password" autocomplete="off" aria-label="Токен бота" placeholder="Токен бота"><button type="button" id="tgGo">Подключить</button></div>
+   <p id="tgOut" role="status" style="margin:8px 0 0"></p>
+  </details>
+ </div>
+ <p class="err" id="monErr" role="alert" hidden></p>
+ <div class="foot"><button type="button" id="monCancel">Отмена</button><button class="main">Сохранить</button></div>
 </form></dialog>
 
 <dialog id="siteDlg" aria-labelledby="siteTitle"><form id="siteForm">
@@ -175,7 +199,7 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const TABS = {new: 'Новые', saved: 'Избранное', applied: 'Отправлено', hidden: 'Скрытые'};
 const SRC = {djinni: 'Djinni', freelancehunt: 'Freelancehunt', workua: 'Work.ua', telegram: 'Telegram', weworkremotely: 'We Work Remotely', remotive: 'Remotive', dou: 'DOU', remoteok: 'Remote OK', jobicy: 'Jobicy', himalayas: 'Himalayas', workingnomads: 'Working Nomads', custom: 'Мои сайты', linkedin: 'LinkedIn', upwork: 'Upwork'};
 const EX = {voice_calls: 'Без звонков', office: 'Без офиса', physical: 'Без личного присутствия', dating: 'Без дейтинг-чатов'};
-let items = [], tab = 'new', selected = null, settings = null, polling = false;
+let items = [], tab = 'new', selected = null, settings = null, polling = false, fresh = new Set(), batch = null, offline = false;
 
 async function api(path, body) {
   let resp;
@@ -197,7 +221,8 @@ const dots = (...a) => a.filter(Boolean).join(', ');
 function visible() {
   const q = $('q').value.trim().toLowerCase(), st = $('fStatus').value, src = $('fSource').value;
   return items.filter(v => v.mark === tab && (!st || v.status === st) && (!src || v.source === src) &&
-    (!q || (v.title + ' ' + v.company + ' ' + v.description).toLowerCase().includes(q)));
+    (!q || (v.title + ' ' + v.company + ' ' + v.description).toLowerCase().includes(q)))
+    .sort((a, b) => $('fSort').value ? b.found_at.localeCompare(a.found_at) || b.ai_fit_score - a.ai_fit_score : 0);
 }
 function render() {
   $('tabs').replaceChildren(...Object.entries(TABS).map(([k, name]) => {
@@ -210,9 +235,9 @@ function render() {
   const list = visible();
   if (!list.some(v => v.id === selected)) { selected = matchMedia('(min-width:801px)').matches ? list[0]?.id ?? null : null; }
   $('list').replaceChildren(...list.map(v => {
-    const b = el('button', {onclick: () => { selected = v.id; mark(); detail(); document.body.classList.add('open'); $('detail').scrollTop = 0; }},
+    const b = el('button', {onclick: e => { opened(v.id); e.currentTarget.querySelector('.fresh')?.remove(); selected = v.id; mark(); detail(); document.body.classList.add('open'); $('detail').scrollTop = 0; }},
       el('span', {className: 'score ' + v.status, textContent: v.ai_fit_score}), el('span', {className: 'name', textContent: v.title}),
-      el('span', {className: 'meta', textContent: dots(v.budget_or_salary, v.source, ago(v.published))}));
+      el('span', {className: 'meta'}, fresh.has(v.id) ? el('span', {className: 'fresh', textContent: 'Новая. '}) : null, dots(v.budget_or_salary, v.source, ago(v.published))));
     b.dataset.id = v.id; return el('li', {}, b); }));
   if (!list.length) $('list').append(el('li', {className: 'empty', textContent:
     !items.length ? 'Вакансий пока нет. Нажмите «Найти вакансии», поиск займёт 2–3 минуты.' :
@@ -282,17 +307,41 @@ function detail() {
     el('details', {className: 'desc', open: true}, el('summary', {textContent: 'Текст объявления'}), el('p', {className: 'text', textContent: v.description}))));
 }
 
-async function load() { items = await api('/api/vacancies'); render(); }
+async function load() {
+  const got = await api('/api/vacancies'), old = document.activeElement?.id === 'draft' ? $('draft') : null;
+  const at = old && [selected, old.selectionStart, old.selectionEnd], top = $('detail').scrollTop;
+  // Пока список грузился, человек мог дописать отклик: его текст важнее.
+  if (pending) { const v = got.find(x => x.id === pending.id); if (v) { v.proposal_draft = pending.proposal_draft; pending = v; } }
+  items = got; render(); $('detail').scrollTop = top;
+  if (at && at[0] === selected && $('draft')) { $('draft').focus(); $('draft').setSelectionRange(at[1], at[2]); }
+}
+const store = {get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
+const title = document.title;
+function opened(id) { if (!fresh.delete(id)) return; store.set('opened', [id, ...(store.get('opened') || [])].slice(0, 500)); showTitle(); }
+function showTitle() { document.title = (fresh.size ? `(${fresh.size}) ` : '') + title; }
+function monitorState(m) {
+  $('monBtn').textContent = m.enabled ? 'Мониторинг: ' + (m.next_at ? new Date(m.next_at * 1000).toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'}) : 'включён') : 'Мониторинг';
+  $('monBtn').title = m.enabled ? 'Время следующей проверки' : '';
+  const seen = new Set(store.get('opened')), changed = batch !== null && m.batch !== batch && m.batch > 0;
+  fresh = new Set(m.fresh.filter(id => !seen.has(id))); batch = m.batch; showTitle();
+  if (changed && store.get('notify') && window.Notification?.permission === 'granted') {
+    const n = new Notification('Новых вакансий: ' + m.last.length, {body: m.last.slice(0, 3).join('\n'), tag: 'vacancies' + m.batch});
+    n.onclick = () => { window.focus(); tab = 'new'; $('fSort').value = 'new'; selected = visible()[0]?.id ?? null; render(); n.close(); };
+  }
+  return changed;
+}
 async function poll(wasRunning) {
   if (polling && !wasRunning) return; polling = true;
-  let s; try { s = await api('/api/run'); } catch (e) { polling = false; $('runBtn').disabled = false; $('runBtn').textContent = 'Найти вакансии'; $('progress').hidden = false; $('progress').className = 'error'; $('progressText').textContent = e.message; return; }
+  let s; try { s = await api('/api/run'); } catch (e) { polling = false; offline = true; $('runBtn').disabled = false; $('runBtn').textContent = 'Найти вакансии'; $('progress').hidden = false; $('progress').className = 'error'; $('progressText').textContent = e.message; return; }
+  if (offline) { offline = false; $('progress').hidden = true; }
+  const news = monitorState(s.monitor);
   const box = $('log'), stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
   box.textContent = s.log.join('\n'); if (stick) box.scrollTop = box.scrollHeight;
   $('runBtn').disabled = s.running; $('runBtn').textContent = s.running ? 'Идёт поиск…' : 'Найти вакансии';
   if (s.running || wasRunning) { $('progress').hidden = false; $('progress').className = s.error ? 'error' : '';
     $('progressText').textContent = s.error ? 'Поиск остановился: ' + s.error : s.running ? 'Ищу. ' + (s.log.at(-1) || 'Обхожу сайты…') : (s.log.at(-1) || 'Готово'); }
   if (s.running) return setTimeout(() => poll(true), 1500);
-  polling = false; if (wasRunning) { await flush(); await load(); }
+  polling = false; if (wasRunning || news) { await flush(); await load(); }
 }
 
 const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
@@ -336,6 +385,46 @@ $('siteAdd').onclick = async () => {
     $('siteForm').reset(); $('siteAdd').disabled = true; siteMsg('Добавлено. Сайт участвует в следующем поиске.'); }
   catch (err) { siteMsg(err.message, true); }
 };
+const monF = $('monForm').elements;
+function monitorForm(m) {
+  for (const k of ['enabled', 'use_ai', 'telegram']) monF[k].checked = m[k];
+  for (const k of ['minutes', 'min_score']) monF[k].value = m[k];
+  monF.use_ai.disabled = !m.has_key; if (!m.has_key) monF.use_ai.checked = false;
+  $('monAi').textContent = m.has_key ? 'Платно: примерно 2–4 цента за каждую новую вакансию, при каждой проверке.' : 'Нужен ключ Claude API в настройках. Пока оценка по правилам, бесплатно.';
+  tgState(m.connected, m.error);
+}
+function tgState(on, error) {
+  monF.telegram.disabled = !on; if (!on) monF.telegram.checked = false;
+  $('monTg').textContent = error || (on ? 'Бот подключён. Одно сообщение со списком новых вакансий.' : 'Сначала подключите бота, это ниже.');
+  $('tgSetup').firstElementChild.textContent = on ? 'Подключить другого бота' : 'Подключить Telegram';
+}
+$('monBtn').onclick = async () => {
+  try { monitorForm(await api('/api/monitor')); } catch (e) { return toast(e.message); }
+  monF.browser.checked = !!store.get('notify') && window.Notification?.permission === 'granted';
+  monF.token.value = ''; $('tgOut').textContent = ''; $('tgSetup').open = false; $('monErr').hidden = true; $('monDlg').showModal();
+};
+$('monCancel').onclick = () => $('monDlg').close();
+monF.browser.onchange = async () => {
+  if (!monF.browser.checked) return;
+  if (!window.Notification || await Notification.requestPermission() !== 'granted') {
+    monF.browser.checked = false; $('monErr').textContent = 'Браузер запретил уведомления. Нажмите на значок слева от адреса сайта и разрешите их.'; $('monErr').hidden = false;
+  } else $('monErr').hidden = true;
+};
+$('tgGo').onclick = async () => {
+  $('tgGo').disabled = true; $('tgOut').className = ''; $('tgOut').textContent = 'Проверяю…';
+  try { const r = await api('/api/monitor/telegram', {token: monF.token.value}); monF.token.value = ''; tgState(true); monF.telegram.checked = true;
+    $('tgOut').textContent = `Подключено, получатель: ${r.name}. Проверочное сообщение отправлено. Теперь нажмите «Сохранить».`; }
+  catch (e) { $('tgOut').className = 'err'; $('tgOut').textContent = e.message; }
+  $('tgGo').disabled = false;
+};
+$('monForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const m = await api('/api/monitor', {enabled: monF.enabled.checked, minutes: +monF.minutes.value, min_score: +monF.min_score.value, use_ai: monF.use_ai.checked, telegram: monF.telegram.checked});
+    store.set('notify', monF.browser.checked); $('monDlg').close();
+    toast(m.enabled ? 'Мониторинг включён.' : 'Мониторинг выключен.'); setTimeout(poll, m.enabled ? 6000 : 0);
+  } catch (err) { $('monErr').textContent = err.message; $('monErr').hidden = false; }
+};
 $('setCancel').onclick = () => $('setDlg').close();
 $('setForm').onsubmit = async e => {
   e.preventDefault(); const f = e.target.elements, on = picked('srcChecks');
@@ -359,8 +448,8 @@ $('runGo').onclick = async () => {
   catch (e) { $('runErr').textContent = e.message; $('runErr').hidden = false; }
 };
 $('exportBtn').onclick = async () => { await flush(); location.href = '/export.xlsx?mark=' + tab; };
-$('q').oninput = $('fStatus').onchange = $('fSource').onchange = render;
-getSettings().catch(() => {}).then(load).catch(e => toast(e.message)); poll();
+$('q').oninput = $('fStatus').onchange = $('fSource').onchange = $('fSort').onchange = render;
+getSettings().catch(() => {}).then(load).catch(e => toast(e.message)); poll(); setInterval(() => poll(), 15000);
 </script>
 </body>
 </html>
