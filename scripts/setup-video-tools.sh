@@ -21,6 +21,8 @@ herk()     { if [ -f "$REPO/herk-edit-kit/package.json" ]; then cd "$REPO/herk-e
 remotion() { pin remotion-skills https://github.com/remotion-dev/skills 2d814248b8204fd4ee081ec67a8d334f020a3b88 && link remotion-best-practices "$T/remotion-skills/skills/remotion-best-practices"; }
 shotcraft(){ pin video-shotcraft https://github.com/Vincentwei1021/video-shotcraft ab34074c46f78e9bce3ea8455203d5c684f136eb && link video-shotcraft "$T/video-shotcraft"; }
 pixelfx()  { pin pixelfx https://github.com/patch-gg/pixelfx 5294518ce7c72e48b6100a744596e0acf57f2826 && link pixelfx "$T/pixelfx/skills/pixelfx"; }
+flow()     { pin googleflow-prompter https://github.com/phatlines/googleflow-prompter 229e344d8c3c732b9c951fbc33682136bf7d2cd2 && link flow "$T/googleflow-prompter/flow"; }
+gemini()   { pin gemini-skills https://github.com/google-gemini/gemini-skills f4f25e3c8b55af599231b0a00f97dfd56d031cb2 && link gemini-omni-flash-api "$T/gemini-skills/skills/gemini-omni-flash-api"; }
 lemo() {
   pin lemo-opuscar https://github.com/lemomo-ai/lemo-opuscar 439b98af08b04400f8fd8a8dd19cd773c0c96532 && link lemo-opuscar "$T/lemo-opuscar/plugin/skills/lemo-opuscar" &&
   ln -sfn "$T/lemo-opuscar" "$HOME/lemo-opuscar" && cd "$T/lemo-opuscar" && npm ci --no-audit --no-fund &&
@@ -43,7 +45,7 @@ rapier() {
   npm i --no-audit --no-fund @react-three/rapier@2.2.0 @react-three/fiber@9 three react@19 react-dom@19
 }
 
-jobs="ffmpeg_skill herk remotion shotcraft pixelfx lemo python_tools blender rapier"
+jobs="ffmpeg_skill herk remotion shotcraft pixelfx flow gemini lemo python_tools blender rapier"
 declare -A pid
 for j in $jobs; do ( $j ) > "$T/logs/$j.log" 2>&1 & pid[$j]=$!; done
 bad=0
