@@ -23,6 +23,10 @@ shotcraft(){ pin video-shotcraft https://github.com/Vincentwei1021/video-shotcra
 pixelfx()  { pin pixelfx https://github.com/patch-gg/pixelfx 5294518ce7c72e48b6100a744596e0acf57f2826 && link pixelfx "$T/pixelfx/skills/pixelfx"; }
 flow()     { pin googleflow-prompter https://github.com/phatlines/googleflow-prompter 229e344d8c3c732b9c951fbc33682136bf7d2cd2 && link flow "$T/googleflow-prompter/flow"; }
 gemini()   { pin gemini-skills https://github.com/google-gemini/gemini-skills f4f25e3c8b55af599231b0a00f97dfd56d031cb2 && link gemini-omni-flash-api "$T/gemini-skills/skills/gemini-omni-flash-api"; }
+elevenlabs() { # needs an ElevenLabs API key saved for api.elevenlabs.io in the environment's network secrets
+  pin elevenlabs-skills https://github.com/elevenlabs/skills 0b96c4747da23706eb3dcd1a305f3424417d3c10 || return 1
+  local k; for k in text-to-speech sound-effects music voice-isolator; do link elevenlabs-$k "$T/elevenlabs-skills/$k"; done
+}
 lemo() {
   pin lemo-opuscar https://github.com/lemomo-ai/lemo-opuscar 439b98af08b04400f8fd8a8dd19cd773c0c96532 && link lemo-opuscar "$T/lemo-opuscar/plugin/skills/lemo-opuscar" &&
   ln -sfn "$T/lemo-opuscar" "$HOME/lemo-opuscar" && cd "$T/lemo-opuscar" && npm ci --no-audit --no-fund &&
@@ -45,7 +49,7 @@ rapier() {
   npm i --no-audit --no-fund @react-three/rapier@2.2.0 @react-three/fiber@9 three react@19 react-dom@19
 }
 
-jobs="ffmpeg_skill herk remotion shotcraft pixelfx flow gemini lemo python_tools blender rapier"
+jobs="ffmpeg_skill herk remotion shotcraft pixelfx flow gemini elevenlabs lemo python_tools blender rapier"
 declare -A pid
 for j in $jobs; do ( $j ) > "$T/logs/$j.log" 2>&1 & pid[$j]=$!; done
 bad=0
