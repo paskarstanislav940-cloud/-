@@ -47,6 +47,8 @@ ONLY_WITH_CONTACTS = True     # только с контактом (Email / Tele
 ONLY_CYRILLIC = True          # для запросов на кириллице брать только каналы с кириллицей в названии
                               # или описании (YouTube переводит запросы и подмешивает иностранцев)
 
+ONLY_UKRAINIAN = False        # только украинские каналы; включается через start_ukraine.bat / --ua
+
 AUTO_EXPAND = True            # запросы кончились, а цель нет -> искать по тегам найденных каналов
 MAX_EXPANDED_QUERIES = 300    # не больше стольких дополнительных запросов
 
@@ -187,6 +189,20 @@ def first(obj, key):
 # ------------------------------- Разбор --------------------------------
 
 CYRILLIC = re.compile(r"[а-яёіїєґ]", re.I)
+
+
+# ї, є, ґ есть только в украинском (і встречается и в казахском с белорусским)
+UKRAINIAN = re.compile(r"[їєґ]|\.ua\b|\+?380[\s(-]*\d{2}", re.I)
+
+
+def is_ukrainian(about, title, links=()):
+    """Страна канала - Украина, либо это видно по языку, сайту .ua или телефону."""
+    if about.get("country") in ("Украина", "Україна", "Ukraine"):
+        return True
+    text = "\n".join([title, about.get("description") or "", *links])
+    if about.get("country"):      # указана другая страна: верим только украинскому языку
+        return len(re.findall(r"[їєґ]", text, re.I)) >= 2
+    return bool(UKRAINIAN.search(text))
 
 
 def parse_count(text):
@@ -375,6 +391,8 @@ def check_channel(cid, title, query, seen_date):
         return None
 
     links = [link_target(v) for v in find(about.get("links") or [], "channelExternalLinkViewModel")]
+    if ONLY_UKRAINIAN and not is_ukrainian(about, title, links):
+        return None
     handle = unquote((about.get("canonicalChannelUrl") or "").rsplit("/", 1)[-1])
     contacts = extract_contacts(about.get("description"), links, handle)
     if ONLY_WITH_CONTACTS and not contacts["has_contact"]:
@@ -439,6 +457,23 @@ def open_output():
     return f, writer
 
 
+def lock_output():
+    """Не даёт двум копиям скрипта писать в один файл. None - уже запущен другой."""
+    lock = open(OUTPUT_PATH.with_suffix(".lock"), "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    return lock                   # снимается сама при завершении программы
+
+
 def excel_safe(value):
     """Название вида '=...' Excel принял бы за формулу."""
     if isinstance(value, str):
@@ -485,7 +520,8 @@ class Collector:
         while len(self.pending) < limit and self.candidates:
             self.submit(pool, "channel", check_channel, *self.candidates.popleft())
         searching = sum(kind == "search" for kind, _ in self.pending.values())
-        while len(self.pending) < limit and self.searches and searching < max(2, WORKERS // 2):
+        max_searching = max(2, WORKERS // 2) if self.candidates else WORKERS
+        while len(self.pending) < limit and self.searches and searching < max_searching:
             search = self.searches.popleft()
             self.submit(pool, "search", search_page, *search[:3], info=search)
             searching += 1
@@ -549,7 +585,7 @@ class Collector:
             while self.saved < TARGET_CHANNELS:
                 self.fill(pool)
                 if not self.pending:
-                    return "запросы закончились - добавьте новые в queries.txt"
+                    return "запросы закончились - добавьте новые в " + QUERIES_PATH.name
                 # timeout нужен, чтобы на Windows срабатывал Ctrl+C
                 done, _ = wait(self.pending, timeout=1, return_when=FIRST_COMPLETED)
                 for future in done:
@@ -590,16 +626,31 @@ def load_queries():
     return uniq(QUERIES)
 
 
+def ukrainian_mode():
+    """Отдельные запросы и отдельный файл, чтобы базы не смешивались."""
+    global ONLY_UKRAINIAN, REGION, QUERIES_PATH, OUTPUT_FILE, OUTPUT_PATH
+    ONLY_UKRAINIAN, REGION = True, "UA"
+    QUERIES_PATH = BASE_DIR / "queries_ukraine.txt"
+    OUTPUT_FILE = "youtube_channels_ukraine.csv"
+    OUTPUT_PATH = BASE_DIR / OUTPUT_FILE
+
+
 def main():
     global client_version
+    if "--ua" in sys.argv[1:]:
+        ukrainian_mode()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
 
+    lock = lock_output()
+    if lock is None:
+        log("Скрипт уже запущен в другом окне. Дождитесь его или закройте то окно.")
+        return 1
     queries = load_queries()
     saved_ids = load_existing()
     log("=" * 70)
-    log(f"Запросов: {len(queries)} | Цель: {TARGET_CHANNELS} | Подписчики: {MIN_SUBS}-{MAX_SUBS} | Потоков: {WORKERS}")
+    log(("Режим: только украинские каналы | " if ONLY_UKRAINIAN else "") + f"Запросов: {len(queries)} | Цель: {TARGET_CHANNELS} | Подписчики: {MIN_SUBS}-{MAX_SUBS} | Потоков: {WORKERS}")
     log(f"Файл: {OUTPUT_PATH}")
     if saved_ids:
         log(f"Уже собрано ранее: {len(saved_ids)} - продолжаю")
