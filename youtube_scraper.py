@@ -192,7 +192,7 @@ CYRILLIC = re.compile(r"[а-яёіїєґ]", re.I)
 
 
 # ї, є, ґ есть только в украинском (і встречается и в казахском с белорусским)
-UKRAINIAN = re.compile(r"[їєґ]|\.ua\b|\+?380[\s(-]*\d{2}", re.I)
+UKRAINIAN = re.compile(r"[їєґ]|\.ua\b|(?<!\d)\+?380[\s(-]*\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)", re.I)
 
 
 def is_ukrainian(about, title, links=()):
